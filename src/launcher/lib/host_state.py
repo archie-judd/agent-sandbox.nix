@@ -8,7 +8,7 @@ import os
 import re
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, Sequence, TypedDict, assert_never
 
@@ -17,7 +17,7 @@ from launcher.lib.build_spec import (
     SandboxBuildSpecLinux,
 )
 from launcher.lib.constants import ERROR_PREFIX, WARN_PREFIX
-from launcher.lib.git_state import GitState, read_git_state
+from launcher.lib.git_state import GitState, _find_work_tree_root, read_git_state
 from launcher.lib.symlinks import ResolvedPath, Symlink, resolve_path
 
 SYSTEMD_RESOLV_CONF = Path("/run/systemd/resolve/resolv.conf")
@@ -80,6 +80,7 @@ class HostState:
     declared: tuple[DeclaredPath, ...]
     masked: tuple[MaskedPath, ...]
     git: GitState | None
+    git_masked: bool
     closure_paths: tuple[Path, ...]
     nix_daemon_socket: Path | None
     # Both describe the host's nix daemon, never the sandbox. None means the
@@ -477,6 +478,7 @@ class _CommonHostState(TypedDict):
     declared: tuple[DeclaredPath, ...]
     masked: tuple[MaskedPath, ...]
     git: GitState | None
+    git_masked: bool
     closure_paths: tuple[Path, ...]
     nix_daemon_socket: Path | None
     nix_sandbox_setting: Literal["true", "false", "relaxed"] | None
@@ -515,6 +517,27 @@ def _common_host_state(
     declared_paths += _get_declared_paths(spec.ro_dirs, "ro", "dir", masked_paths)
     declared_paths += _get_declared_paths(spec.ro_files, "ro", "file", masked_paths)
 
+    git_masked = False
+    if workspace_dir.is_absolute():
+        work_tree_git = _find_work_tree_root(workspace_dir) / ".git"
+        git_masked = any(
+            mask.expanded_path == work_tree_git and mask.exists and not mask.hops
+            for mask in masked_paths
+        )
+        if git_masked:
+            exposed = [workspace_dir] + [
+                declared.expanded_path
+                for declared in declared_paths
+                if isinstance(declared, DeclaredDir)
+            ]
+            kept: list[MaskedPath] = []
+            for mask in masked_paths:
+                if mask.expanded_path != work_tree_git:
+                    kept.append(mask)
+                elif any(work_tree_git.is_relative_to(root) for root in exposed):
+                    kept.append(replace(mask, kind="dir" if mask.is_dir else "file"))
+            masked_paths = kept
+
     # A socket rather than mere existence: a single-user install has no daemon
     # to reach, and a leftover regular file at the path is not one either.
     nix_daemon_socket = None
@@ -552,7 +575,8 @@ def _common_host_state(
         has_controlling_terminal=_has_controlling_terminal(),
         declared=tuple(declared_paths),
         masked=tuple(masked_paths),
-        git=read_git_state(git, workspace_dir),
+        git=None if git_masked else read_git_state(git, workspace_dir),
+        git_masked=git_masked,
         closure_paths=_read_closure_paths(spec.closure_paths_file),
         nix_daemon_socket=nix_daemon_socket,
         nix_sandbox_setting=nix_sandbox_setting,

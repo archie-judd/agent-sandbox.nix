@@ -145,7 +145,9 @@ def write_launch_outcome(
         _field("uid/gid", f"{host.uid}/{host.gid}"),
     ]
 
-    if host.git is None:
+    if host.git_masked:
+        lines.append(_field("git repository", "(masked)"))
+    elif host.git is None:
         lines.append(_field("git repository", _NONE))
     else:
         lines.append(

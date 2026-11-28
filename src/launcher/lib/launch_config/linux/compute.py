@@ -287,7 +287,7 @@ def compute_launch_config(
         f"{WARN_PREFIX} {mask.expanded_path} is masked but tracked by git, so "
         f"its contents stay readable through git history."
         for mask in host.masked
-        if mask.is_tracked
+        if mask.is_tracked and not host.git_masked
     ]
     prefixes = get_bound_prefixes(spec, host, git)
     binds = get_declared_binds(host, prefixes)

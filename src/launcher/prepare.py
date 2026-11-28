@@ -65,6 +65,11 @@ def _print_launch_summary(
     # The widest grant in the profile, and the only one not written in the
     # config. Printed physical, because that is what the rules match.
     print(f"{INFO_PREFIX} workspace: {host.workspace_dir}", file=sys.stderr)
+    if host.git_masked:
+        print(
+            f"{INFO_PREFIX} git: masked, the agent has no git access",
+            file=sys.stderr,
+        )
     print(f"{INFO_PREFIX} session: {session_dir}", file=sys.stderr)
 
 

@@ -514,7 +514,14 @@ maskedDirs = [ "$PWD/secrets" ];
 
 On Linux masked files and directories appear empty and read-only. On macOS every access fails with `Operation not permitted`.
 
-- A mask does not hide a file git tracks: the agent can read it from git history. The launcher warns about this.
+- A mask does not hide a file git tracks: the agent can read it from git history. The launcher warns about this, unless git itself is masked.
+
+To launch without git, mask the repository's `.git`, in `maskedDirs` or `maskedFiles`; in a worktree it is a file. The agent then has no access to the repository: nothing in the git directory is exposed.
+
+```nix
+maskedDirs = [ "$PWD/.git" ];
+```
+
 - To stop the agent editing a file it should still read, such as `flake.nix`, use `roFiles` instead.
 
 ## Using Nix inside the sandbox
