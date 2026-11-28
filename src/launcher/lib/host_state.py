@@ -173,11 +173,14 @@ def _expand_path(unexpanded: str, environ: dict[str, str]) -> Path:
     return Path(expanded)
 
 
-def _get_inner_symlinks(directory: Path) -> tuple[ResolvedPath, ...]:
+def _get_inner_symlinks(
+    directory: Path, masked: Sequence[MaskedPath]
+) -> tuple[ResolvedPath, ...]:
     stack = [directory]
     seen = set()
     inner_symlinks: list[ResolvedPath] = []
     root_is_physical = os.path.realpath(directory) == str(directory)
+    skipped = {str(mask.expanded_path) for mask in masked}
 
     while stack:
         current = stack.pop()
@@ -187,6 +190,8 @@ def _get_inner_symlinks(directory: Path) -> tuple[ResolvedPath, ...]:
             continue
 
         for entry in entries:
+            if entry.path in skipped:
+                continue
             if entry.is_symlink():
                 # Resolved from `current` rather than from the root, for
                 # speed: the walk only descends through real directories from
@@ -218,7 +223,10 @@ def _get_inner_symlinks(directory: Path) -> tuple[ResolvedPath, ...]:
 
 
 def _get_declared_paths(
-    declared: Sequence[str], mode: Literal["rw", "ro"], kind: Literal["dir", "file"]
+    declared: Sequence[str],
+    mode: Literal["rw", "ro"],
+    kind: Literal["dir", "file"],
+    masked: Sequence[MaskedPath],
 ) -> list[DeclaredPath]:
     environ = dict(os.environ)
     paths: list[DeclaredPath] = []
@@ -240,7 +248,7 @@ def _get_declared_paths(
         match kind:
             case "dir":
                 if expanded.is_absolute():
-                    inner_symlinks = _get_inner_symlinks(expanded)
+                    inner_symlinks = _get_inner_symlinks(expanded, masked)
                 else:
                     inner_symlinks = ()
                 path = DeclaredDir(
@@ -491,16 +499,16 @@ def _common_host_state(
     if not home:
         raise SystemExit(f"{ERROR_PREFIX} HOME is not set")
 
-    declared_paths: list[DeclaredPath] = []
-    declared_paths += _get_declared_paths(spec.rw_dirs, "rw", "dir")
-    declared_paths += _get_declared_paths(spec.rw_files, "rw", "file")
-    declared_paths += _get_declared_paths(spec.ro_dirs, "ro", "dir")
-    declared_paths += _get_declared_paths(spec.ro_files, "ro", "file")
-
     git = spec.dependencies.git
     masked_paths: list[MaskedPath] = []
     masked_paths += _get_masked_paths(spec.masked_dirs, "dir", git)
     masked_paths += _get_masked_paths(spec.masked_files, "file", git)
+
+    declared_paths: list[DeclaredPath] = []
+    declared_paths += _get_declared_paths(spec.rw_dirs, "rw", "dir", masked_paths)
+    declared_paths += _get_declared_paths(spec.rw_files, "rw", "file", masked_paths)
+    declared_paths += _get_declared_paths(spec.ro_dirs, "ro", "dir", masked_paths)
+    declared_paths += _get_declared_paths(spec.ro_files, "ro", "file", masked_paths)
 
     # A socket rather than mere existence: a single-user install has no daemon
     # to reach, and a leftover regular file at the path is not one either.
@@ -522,7 +530,9 @@ def _common_host_state(
         workspace_dir=workspace_dir,
         workspace_dir_exists=_path_exists(workspace_dir),
         workspace_inner_symlinks=(
-            _get_inner_symlinks(workspace_dir) if workspace_dir.is_absolute() else ()
+            _get_inner_symlinks(workspace_dir, masked_paths)
+            if workspace_dir.is_absolute()
+            else ()
         ),
         launch_dir=launch_dir,
         # Resolved in full, unlike declared paths: the home is only compared,

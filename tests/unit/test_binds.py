@@ -18,7 +18,7 @@ def test_a_ro_dir_symlink_out_of_bounds_is_not_bound(
     ro_dir = home / ".test-ro-dir"
     ro_dir.mkdir()
     (ro_dir / "link-to-oob").symlink_to(out_of_bounds)
-    declared = tuple(_get_declared_paths(["$HOME/.test-ro-dir"], "ro", "dir"))
+    declared = tuple(_get_declared_paths(["$HOME/.test-ro-dir"], "ro", "dir", ()))
 
     binds = get_declared_binds(make_host_linux(declared=declared), [ro_dir])
 
@@ -55,9 +55,9 @@ def home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 
 def _binds(home: Path, *prefixes: Path) -> DeclaredBinds:
     declared = (
-        *_get_declared_paths(["$HOME/.test-state-dir"], "rw", "dir"),
-        *_get_declared_paths(["$HOME/.test-state-file"], "rw", "file"),
-        *_get_declared_paths(["$HOME/.test-ro-file"], "ro", "file"),
+        *_get_declared_paths(["$HOME/.test-state-dir"], "rw", "dir", ()),
+        *_get_declared_paths(["$HOME/.test-state-file"], "rw", "file", ()),
+        *_get_declared_paths(["$HOME/.test-ro-file"], "ro", "file", ()),
     )
     return get_declared_binds(make_host_linux(declared=declared), [home / ".test-state-dir", *prefixes])
 
@@ -189,7 +189,7 @@ def test_a_store_symlink_dir_inside_a_bound_parent_is_not_mounted_over(
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     (home / ".test-state-dir").symlink_to(STORE_DIR)
-    declared = tuple(_get_declared_paths(["$HOME/.test-state-dir"], "rw", "dir"))
+    declared = tuple(_get_declared_paths(["$HOME/.test-state-dir"], "rw", "dir", ()))
 
     binds = get_declared_binds(make_host_linux(declared=declared), [home])
 
@@ -198,7 +198,7 @@ def test_a_store_symlink_dir_inside_a_bound_parent_is_not_mounted_over(
 
 
 def _workspace_binds(workspace: Path) -> DeclaredBinds:
-    host = make_host_linux(workspace_inner_symlinks=_get_inner_symlinks(workspace))
+    host = make_host_linux(workspace_inner_symlinks=_get_inner_symlinks(workspace, ()))
     return get_declared_binds(host, [workspace])
 
 
