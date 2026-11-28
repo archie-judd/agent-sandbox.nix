@@ -109,8 +109,8 @@ def home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 
 def _declared_binds() -> tuple[DeclaredPath, ...]:
     return (
-        *_get_declared_paths(["$HOME/binds/dir"], "rw", "dir"),
-        *_get_declared_paths(["$HOME/binds/file"], "rw", "file"),
+        *_get_declared_paths(["$HOME/binds/dir"], "rw", "dir", ()),
+        *_get_declared_paths(["$HOME/binds/file"], "rw", "file", ()),
     )
 
 
@@ -212,8 +212,8 @@ def test_a_bind_nested_inside_another_is_refused(home: Path) -> None:
     (home / "dotfiles" / "gitconfig").write_text("[user]\n")
     (root / "git" / "config").symlink_to(home / "dotfiles" / "gitconfig")
     declared = (
-        *_get_declared_paths(["$HOME/.agent-sandbox-nested-binds"], "rw", "dir"),
-        *_get_declared_paths(["$HOME/.agent-sandbox-nested-binds/git/config"], "ro", "file"),
+        *_get_declared_paths(["$HOME/.agent-sandbox-nested-binds"], "rw", "dir", ()),
+        *_get_declared_paths(["$HOME/.agent-sandbox-nested-binds/git/config"], "ro", "file", ()),
     )
     host = make_host_darwin(workspace_dir=home / "project", real_home=home, declared=declared)
 

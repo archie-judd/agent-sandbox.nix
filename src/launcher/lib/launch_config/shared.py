@@ -57,7 +57,7 @@ def get_store_symlink_targets(
     ]
     chains += [(inner.physical_path, inner.hops) for inner in workspace_inner_symlinks]
 
-    bound = list(prefixes)
+    bound = set(prefixes)
 
     targets: list[Path] = []
     warnings: list[str] = []
@@ -74,7 +74,11 @@ def get_store_symlink_targets(
             if landing in resolved:
                 continue
             resolved.add(landing)
-            if is_already_bound(landing, bound):
+            # Inlined rather than is_already_bound, for speed: that scans
+            # every prefix and builds Paths for each, which took minutes with
+            # a large closure and many inner symlinks. Same test, so the two
+            # must be kept in step.
+            if landing in bound or not bound.isdisjoint(landing.parents):
                 continue
             if NIX_STORE not in landing.parents:
                 warnings.append(
@@ -84,7 +88,7 @@ def get_store_symlink_targets(
                 )
                 continue
             targets.append(landing)
-            bound.append(landing)
+            bound.add(landing)
 
     targets = [
         target

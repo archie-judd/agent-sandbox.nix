@@ -94,7 +94,9 @@ def _stopped_walk(
     )
 
 
-def resolve_path(path: Path) -> tuple[ResolvedPath, str | None]:
+def resolve_path(
+    path: Path, physical_ancestor: Path | None = None
+) -> tuple[ResolvedPath, str | None]:
     """Walk an absolute path as the kernel would, recording every link.
 
     The second element names the link the walk stopped at, and is None when
@@ -105,6 +107,12 @@ def resolve_path(path: Path) -> tuple[ResolvedPath, str | None]:
     One divergence: `.` and `..` are collapsed textually before walking, so
     a `..` written after a symlink is removed as text rather than walked
     through the link the way the kernel would.
+
+    physical_ancestor is where the walk starts instead of the root. The
+    caller guarantees it is a proper ancestor of path with no symlink at any
+    of its components, so walking them would record nothing and spend none
+    of the follow budget: skipping them changes only the cost. Targets of
+    links found after it are still walked from their own root.
     """
     if not path.is_absolute():
         raise ValueError(f"resolve_path needs an absolute path, got '{path}'")
@@ -123,6 +131,24 @@ def resolve_path(path: Path) -> tuple[ResolvedPath, str | None]:
     normalised = Path(os.path.normpath(path))
     resolved = Path(normalised.anchor)
     remaining = list(normalised.parts[1:])
+
+    if physical_ancestor is not None:
+        ancestor = os.path.normpath(physical_ancestor)
+        normalised_str = str(normalised)
+        prefix = ancestor.rstrip(os.sep) + os.sep
+        # A string prefix test rather than `ancestor in normalised.parents`,
+        # for speed: that builds a Path per parent and ran once per inner
+        # symlink, costing ~2s on a large workspace. Both sides are
+        # normpath'd, so the two tests agree on POSIX paths.
+        if not (
+            normalised_str.startswith(prefix) and len(normalised_str) > len(prefix)
+        ):
+            raise ValueError(
+                f"resolve_path needs physical_ancestor to be a proper ancestor "
+                f"of '{normalised}', got '{physical_ancestor}'"
+            )
+        resolved = Path(ancestor)
+        remaining = list(normalised.parts[len(resolved.parts) :])
 
     while remaining:
         name = remaining.pop(0)

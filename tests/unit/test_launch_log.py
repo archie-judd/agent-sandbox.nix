@@ -83,7 +83,7 @@ def test_the_outcome_records_what_a_declared_path_expanded_to(
     home = Path(os.path.realpath(tmp_path))
     monkeypatch.setenv("HOME", str(home))
     (home / ".test-state-dir").mkdir()
-    declared = tuple(_get_declared_paths(["$HOME/.test-state-dir"], "rw", "dir"))
+    declared = tuple(_get_declared_paths(["$HOME/.test-state-dir"], "rw", "dir", ()))
     log = tmp_path / "launch.log"
 
     write_launch_outcome(log, make_host_darwin(declared=declared), make_session_darwin(), [])
@@ -97,7 +97,7 @@ def test_an_rw_dir_holding_the_sessions_root_warns(
     home = Path(os.path.realpath(tmp_path))
     monkeypatch.setenv("HOME", str(home))
     (home / ".test-state-dir").mkdir()
-    declared = tuple(_get_declared_paths(["$HOME/.test-state-dir"], "rw", "dir"))
+    declared = tuple(_get_declared_paths(["$HOME/.test-state-dir"], "rw", "dir", ()))
     session_dir = home / ".test-state-dir" / "sessions" / "session"
 
     warnings = get_sessions_root_warnings(make_host_darwin(declared=declared), session_dir)

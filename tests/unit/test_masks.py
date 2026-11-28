@@ -16,6 +16,7 @@ from harness.builders import (
 )
 from launcher.lib.git_state import GitState
 from launcher.lib.host_state import (
+    WORKSPACE_INNER_SYMLINK_DEPTH,
     MaskedPath,
     _get_declared_paths,
     _get_inner_symlinks,
@@ -121,8 +122,8 @@ def test_a_masked_dir_containing_a_declared_path_is_refused(
     home = Path(os.path.realpath(tmp_path))
     monkeypatch.setenv("HOME", str(home))
     (home / "state" / "inner").mkdir(parents=True)
-    declared = tuple(_get_declared_paths(["$HOME/state/inner"], "rw", "dir"))
-    declared += tuple(_get_declared_paths(["$HOME/state"], "rw", "dir"))
+    declared = tuple(_get_declared_paths(["$HOME/state/inner"], "rw", "dir", ()))
+    declared += tuple(_get_declared_paths(["$HOME/state"], "rw", "dir", ()))
     host = make_host_darwin(
         workspace_dir=home / "project",
         real_home=home,
@@ -368,7 +369,9 @@ def test_a_masked_workspace_symlink_gets_no_warning_and_no_bind(tmp_path: Path) 
     (workspace / ".env").symlink_to(root / "secret")
     (workspace / "result").symlink_to(STORE_FILE)
     host = make_host_linux(
-        workspace_inner_symlinks=_get_inner_symlinks(workspace),
+        workspace_inner_symlinks=_get_inner_symlinks(
+            workspace, (), WORKSPACE_INNER_SYMLINK_DEPTH
+        ),
         masked=(
             _mask(workspace / ".env", hops=(root / "secret",)),
             _mask(workspace / "result", hops=(STORE_FILE,)),
@@ -389,9 +392,35 @@ def test_a_symlink_inside_a_masked_dir_gets_no_warning(
     (home / "state").mkdir()
     (home / "secret").touch()
     (home / "state" / "link").symlink_to(home / "secret")
-    declared = tuple(_get_declared_paths(["$HOME/state"], "rw", "dir"))
+    declared = tuple(_get_declared_paths(["$HOME/state"], "rw", "dir", ()))
     host = make_host_linux(declared=declared, masked=(_mask(home / "state", "dir"),))
 
     binds = get_declared_binds(host, [home / "state"])
 
     assert binds.warnings == ()
+
+
+def test_the_scan_does_not_descend_into_a_masked_dir(tmp_path: Path) -> None:
+    workspace = Path(os.path.realpath(tmp_path)) / "workspace"
+    (workspace / "hidden" / "deep").mkdir(parents=True)
+    (workspace / "hidden" / "deep" / "link").symlink_to(STORE_FILE)
+    (workspace / "visible").symlink_to(STORE_FILE)
+
+    found = _get_inner_symlinks(
+        workspace, (_mask(workspace / "hidden", "dir"),), None
+    )
+
+    assert [inner.physical_path for inner in found] == [workspace / "visible"]
+
+
+def test_the_scan_does_not_resolve_a_masked_symlink(tmp_path: Path) -> None:
+    workspace = Path(os.path.realpath(tmp_path)) / "workspace"
+    workspace.mkdir()
+    (workspace / "result").symlink_to(STORE_FILE)
+    (workspace / "visible").symlink_to(STORE_FILE)
+
+    found = _get_inner_symlinks(
+        workspace, (_mask(workspace / "result", hops=(STORE_FILE,)),), None
+    )
+
+    assert [inner.physical_path for inner in found] == [workspace / "visible"]
