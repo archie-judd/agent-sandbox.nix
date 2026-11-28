@@ -402,7 +402,7 @@ def compute_launch_config(
         f"{WARN_PREFIX} {mask.expanded_path} is masked but tracked by git, so "
         f"its contents stay readable through git history."
         for mask in host.masked
-        if mask.is_tracked
+        if mask.is_tracked and not host.git_masked
     ]
 
     argv_before_env = [str(SYSTEM_ENV), "-i"] + _get_computed_env(spec, host, session)

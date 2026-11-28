@@ -1,6 +1,7 @@
 import os
 import shutil
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
@@ -18,6 +19,7 @@ from launcher.lib.git_state import GitState
 from launcher.lib.host_state import (
     WORKSPACE_INNER_SYMLINK_DEPTH,
     MaskedPath,
+    _common_host_state,
     _get_declared_paths,
     _get_inner_symlinks,
     _get_masked_paths,
@@ -315,6 +317,129 @@ def test_a_tracked_mask_warns_on_darwin() -> None:
     config = compute_darwin(make_spec_darwin(), host, make_session_darwin())
 
     assert TRACKED_WARNING in config.warnings
+
+
+def test_a_tracked_mask_does_not_warn_when_git_is_masked_on_linux() -> None:
+    host = make_host_linux(
+        masked=(_mask(WORKSPACE / ".env", is_tracked=True),), git_masked=True
+    )
+
+    config = compute_linux(make_spec_linux(), host, make_session())
+
+    assert TRACKED_WARNING not in config.warnings
+
+
+def test_a_tracked_mask_does_not_warn_when_git_is_masked_on_darwin() -> None:
+    host = make_host_darwin(
+        masked=(_mask(WORKSPACE / ".env", is_tracked=True),), git_masked=True
+    )
+
+    config = compute_darwin(make_spec_darwin(), host, make_session_darwin())
+
+    assert TRACKED_WARNING not in config.warnings
+
+
+def _host_state_with_masks(
+    monkeypatch: pytest.MonkeyPatch,
+    root: Path,
+    workspace: Path,
+    *,
+    masked_dirs: tuple[str, ...] = (),
+    masked_files: tuple[str, ...] = (),
+) -> dict[str, object]:
+    monkeypatch.setenv("HOME", str(root))
+    closure = root / "closure"
+    closure.write_text("")
+    spec = replace(
+        make_spec_linux(),
+        workspace_dir=str(workspace),
+        masked_dirs=masked_dirs,
+        masked_files=masked_files,
+        closure_paths_file=closure,
+    )
+    return dict(_common_host_state(spec))
+
+
+def test_a_masked_git_dir_turns_git_off(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    repo = root / "repo"
+    (repo / ".git").mkdir(parents=True)
+
+    state = _host_state_with_masks(
+        monkeypatch, root, repo, masked_dirs=(str(repo / ".git"),)
+    )
+
+    assert state["git"] is None
+    assert state["git_masked"] is True
+    masked = state["masked"]
+    assert isinstance(masked, tuple)
+    assert [(mask.expanded_path, mask.kind) for mask in masked] == [
+        (repo / ".git", "dir")
+    ]
+
+
+@pytest.mark.parametrize("declared_as", ["dir", "file"])
+def test_a_masked_worktree_git_file_is_bound_as_a_file_from_either_list(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, declared_as: str
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    worktree = root / "worktree"
+    worktree.mkdir()
+    (worktree / ".git").write_text("gitdir: /elsewhere/.git/worktrees/x\n")
+    entry = (str(worktree / ".git"),)
+
+    state = _host_state_with_masks(
+        monkeypatch,
+        root,
+        worktree,
+        masked_dirs=entry if declared_as == "dir" else (),
+        masked_files=entry if declared_as == "file" else (),
+    )
+
+    assert state["git"] is None
+    assert state["git_masked"] is True
+    masked = state["masked"]
+    assert isinstance(masked, tuple)
+    host = make_host_linux(masked=masked, git_masked=True)
+    assert get_mask_binds(make_spec_linux(), host) == [
+        "--ro-bind",
+        EMPTY_FILE,
+        str(worktree / ".git"),
+    ]
+
+
+def test_a_git_mask_above_the_workspace_turns_git_off_and_binds_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    repo = root / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "sub").mkdir()
+
+    state = _host_state_with_masks(
+        monkeypatch, root, repo / "sub", masked_dirs=(str(repo / ".git"),)
+    )
+
+    assert state["git"] is None
+    assert state["git_masked"] is True
+    assert state["masked"] == ()
+
+
+def test_a_mask_on_a_nested_git_dir_leaves_git_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    repo = root / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "vendor" / ".git").mkdir(parents=True)
+
+    state = _host_state_with_masks(
+        monkeypatch, root, repo, masked_dirs=(str(repo / "vendor" / ".git"),)
+    )
+
+    assert state["git_masked"] is False
 
 
 def test_seatbelt_masked_paths() -> None:
