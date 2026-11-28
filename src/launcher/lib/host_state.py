@@ -177,6 +177,7 @@ def _get_inner_symlinks(directory: Path) -> tuple[ResolvedPath, ...]:
     stack = [directory]
     seen = set()
     inner_symlinks: list[ResolvedPath] = []
+    root_is_physical = os.path.realpath(directory) == str(directory)
 
     while stack:
         current = stack.pop()
@@ -187,7 +188,16 @@ def _get_inner_symlinks(directory: Path) -> tuple[ResolvedPath, ...]:
 
         for entry in entries:
             if entry.is_symlink():
-                resolved, unfollowed_symlink = resolve_path(Path(entry.path))
+                # Resolved from `current` rather than from the root, for
+                # speed: the walk only descends through real directories from
+                # a physical root, so `current` holds no symlink. The cost is a
+                # race the full walk would catch: a directory swapped for a
+                # symlink between being listed and being descended into goes
+                # unrecorded in parent_symlinks.
+                resolved, unfollowed_symlink = resolve_path(
+                    Path(entry.path),
+                    physical_ancestor=current if root_is_physical else None,
+                )
                 # Dropped rather than refused: one unfollowable link says nothing
                 # about the declared directory, and a partial walk records no
                 # landing to expose.
