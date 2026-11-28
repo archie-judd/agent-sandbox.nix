@@ -193,6 +193,8 @@ def _get_inner_symlinks(
             if entry.path in skipped:
                 continue
             if entry.is_symlink():
+                if not os.path.exists(entry.path):
+                    continue
                 # Resolved from `current` rather than from the root, for
                 # speed: the walk only descends through real directories from
                 # a physical root, so `current` holds no symlink. The cost is a

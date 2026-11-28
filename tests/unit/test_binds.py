@@ -228,3 +228,31 @@ def test_a_workspace_symlink_out_of_bounds_is_not_bound(tmp_path: Path) -> None:
         f"[WARN][agent-sandbox.nix] ignoring symlink to '{out_of_bounds}': outside "
         "permitted paths. Declare it as a rwDir, rwFile, roDir or roFile to allow access.",
     )
+
+
+def test_a_dangling_workspace_symlink_into_the_store_is_not_bound(
+    tmp_path: Path,
+) -> None:
+    workspace = Path(os.path.realpath(tmp_path)) / "workspace"
+    workspace.mkdir()
+    gone = Path("/nix/store/00000000000000000000000000000000-gone/bin/python")
+    (workspace / "result").symlink_to(gone)
+
+    binds = _workspace_binds(workspace)
+
+    assert str(gone) not in _every_arg(binds)
+    assert binds.symlink_targets == ()
+    assert binds.warnings == ()
+
+
+def test_a_dangling_workspace_symlink_out_of_bounds_gets_no_warning(
+    tmp_path: Path,
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    workspace = root / "workspace"
+    workspace.mkdir()
+    (workspace / ".envrc").symlink_to(root / "gone")
+
+    binds = _workspace_binds(workspace)
+
+    assert binds.warnings == ()
