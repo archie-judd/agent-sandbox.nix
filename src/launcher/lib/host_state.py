@@ -26,6 +26,7 @@ RESOLV_CONF = Path("/etc/resolv.conf")
 DEFAULT_NIX_DAEMON_SOCKET = Path("/nix/var/nix/daemon-socket/socket")
 # A wedged daemon would otherwise hang the launch with nothing on screen.
 NIX_PROBE_TIMEOUT_SECONDS = 10
+WORKSPACE_INNER_SYMLINK_DEPTH = 1
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -174,16 +175,16 @@ def _expand_path(unexpanded: str, environ: dict[str, str]) -> Path:
 
 
 def _get_inner_symlinks(
-    directory: Path, masked: Sequence[MaskedPath]
+    directory: Path, masked: Sequence[MaskedPath], max_depth: int | None
 ) -> tuple[ResolvedPath, ...]:
-    stack = [directory]
+    stack = [(directory, 1)]
     seen = set()
     inner_symlinks: list[ResolvedPath] = []
     root_is_physical = os.path.realpath(directory) == str(directory)
     skipped = {str(mask.expanded_path) for mask in masked}
 
     while stack:
-        current = stack.pop()
+        current, depth = stack.pop()
         try:
             entries = sorted(os.scandir(current), key=lambda entry: entry.name)
         except OSError:
@@ -211,6 +212,8 @@ def _get_inner_symlinks(
                 if unfollowed_symlink is None:
                     inner_symlinks.append(resolved)
             elif entry.is_dir(follow_symlinks=False):
+                if max_depth is not None and depth >= max_depth:
+                    continue
                 try:
                     info = entry.stat(follow_symlinks=False)
                 except OSError:
@@ -219,7 +222,7 @@ def _get_inner_symlinks(
                 key = (info.st_dev, info.st_ino)
                 if key not in seen:
                     seen.add(key)
-                    stack.append(Path(entry.path))
+                    stack.append((Path(entry.path), depth + 1))
 
     return tuple(inner_symlinks)
 
@@ -250,7 +253,7 @@ def _get_declared_paths(
         match kind:
             case "dir":
                 if expanded.is_absolute():
-                    inner_symlinks = _get_inner_symlinks(expanded, masked)
+                    inner_symlinks = _get_inner_symlinks(expanded, masked, None)
                 else:
                     inner_symlinks = ()
                 path = DeclaredDir(
@@ -532,7 +535,9 @@ def _common_host_state(
         workspace_dir=workspace_dir,
         workspace_dir_exists=_path_exists(workspace_dir),
         workspace_inner_symlinks=(
-            _get_inner_symlinks(workspace_dir, masked_paths)
+            _get_inner_symlinks(
+                workspace_dir, masked_paths, WORKSPACE_INNER_SYMLINK_DEPTH
+            )
             if workspace_dir.is_absolute()
             else ()
         ),

@@ -153,6 +153,8 @@ Set `CLAUDE_CONFIG_DIR` to `$HOME/.claude`, so that Claude writes `~/.claude.jso
 | `allowNix` | no | If `true`, the sandbox exposes the host's `nix-daemon` socket and the full Nix store. The agent can then run `nix build`, `nix run`, `nix develop`, and similar commands. The sandbox adds `pkgs.nix` to PATH. Requires `allowUnixSockets = true` and a running `nix-daemon`. The launch is refused if you are one of the daemon's `trusted-users`, and asks for confirmation if the daemon does not sandbox its builds. Defaults to `false`. See [Using Nix inside the sandbox](#using-nix-inside-the-sandbox). |
 | `allowHeadlessBrowsers` | no | Headless browser engines for the sandbox to accommodate: `"chromium"` (Google Chrome and Chromium) and `"firefox"`. Defaults to `[ ]`. On Linux, requires `allowUnixSockets = true`. See [Using headless browsers inside the sandbox](#using-headless-browsers-inside-the-sandbox). |
 
+Symlinks into the Nix store keep working inside the sandbox: the launcher exposes their targets read-only. It looks for them at any depth in `rwDirs` and `roDirs`, but only at the top level of the workspace. It warns about symlinks that point anywhere else.
+
 The library also exports `commonTools`, a list of standard CLI tools. See [`default.nix`](default.nix) for the full list.
 
 A minimal example. The arguments are the same for a flake and for a `shell.nix`:

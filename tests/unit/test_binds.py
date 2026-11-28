@@ -4,7 +4,11 @@ from pathlib import Path
 import pytest
 
 from harness.builders import make_host_linux
-from launcher.lib.host_state import _get_declared_paths, _get_inner_symlinks
+from launcher.lib.host_state import (
+    WORKSPACE_INNER_SYMLINK_DEPTH,
+    _get_declared_paths,
+    _get_inner_symlinks,
+)
 from launcher.lib.launch_config.linux.binds import DeclaredBinds, get_declared_binds
 
 
@@ -198,7 +202,11 @@ def test_a_store_symlink_dir_inside_a_bound_parent_is_not_mounted_over(
 
 
 def _workspace_binds(workspace: Path) -> DeclaredBinds:
-    host = make_host_linux(workspace_inner_symlinks=_get_inner_symlinks(workspace, ()))
+    host = make_host_linux(
+        workspace_inner_symlinks=_get_inner_symlinks(
+            workspace, (), WORKSPACE_INNER_SYMLINK_DEPTH
+        )
+    )
     return get_declared_binds(host, [workspace])
 
 
@@ -241,6 +249,17 @@ def test_a_dangling_workspace_symlink_into_the_store_is_not_bound(
     binds = _workspace_binds(workspace)
 
     assert str(gone) not in _every_arg(binds)
+    assert binds.symlink_targets == ()
+    assert binds.warnings == ()
+
+
+def test_a_store_symlink_below_the_workspace_root_is_not_bound(tmp_path: Path) -> None:
+    workspace = Path(os.path.realpath(tmp_path)) / "workspace"
+    (workspace / "sub").mkdir(parents=True)
+    (workspace / "sub" / "result").symlink_to(STORE_FILE)
+
+    binds = _workspace_binds(workspace)
+
     assert binds.symlink_targets == ()
     assert binds.warnings == ()
 
