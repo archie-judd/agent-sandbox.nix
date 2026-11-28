@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.13.1](https://github.com/archie-judd/agent-sandbox.nix/compare/v5.13.0...v5.13.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* speedup symlink traversals ([#226](https://github.com/archie-judd/agent-sandbox.nix/issues/226)) ([470bc9e](https://github.com/archie-judd/agent-sandbox.nix/commit/470bc9e4745c5481312528f273d97646c9093929))
+
 ## [5.13.0](https://github.com/archie-judd/agent-sandbox.nix/compare/v5.12.0...v5.13.0) (2026-11-28)
 
 
