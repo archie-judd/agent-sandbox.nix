@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.13.2](https://github.com/archie-judd/agent-sandbox.nix/compare/v5.13.1...v5.13.2) (2026-11-28)
+
+
+### Bug Fixes
+
+* allow disabling git with a mask ([#228](https://github.com/archie-judd/agent-sandbox.nix/issues/228)) ([1f2adf3](https://github.com/archie-judd/agent-sandbox.nix/commit/1f2adf368f0846ec9a21138f7f94cb65abcd8b2c))
+
 ## [5.13.1](https://github.com/archie-judd/agent-sandbox.nix/compare/v5.13.0...v5.13.1) (2026-11-28)
 
 
