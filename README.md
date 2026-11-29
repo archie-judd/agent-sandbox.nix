@@ -51,7 +51,6 @@ Everything else is denied. Only changes to the project directory and declared rw
 * [Using headless browsers inside the sandbox](#using-headless-browsers-inside-the-sandbox)
     * [Sandbox configuration](#sandbox-configuration)
     * [Driver configuration](#driver-configuration)
-* [Using Java inside the sandbox](#using-java-inside-the-sandbox)
 * [Troubleshooting](#troubleshooting)
     * [Session directories](#session-directories)
     * [Probe the sandbox interactively](#probe-the-sandbox-interactively)
@@ -597,19 +596,6 @@ Chrome's `--no-sandbox` can also be built into the package, with `pkgs.google-ch
 A complete example is at [`shells/claude-chromium.shell.nix`](shells/claude-chromium.shell.nix).
 
 > **Security note:** on macOS, the browsers' own sandboxes are switched off: Chrome by `--no-sandbox`, Firefox by the `MOZ_DISABLE_*_SANDBOX` variables that the sandbox sets. Page content therefore runs with the agent's permissions. This sandbox still confines it. Set `acceptInsecureCerts` only when `allowedDomains` is set. Without the proxy, it turns off certificate checking.
-
-## Using Java inside the sandbox
-
-Set `javaProxyIntegration = true` to integrate the sandbox's proxy with JVM.
-
-At each launch, the launcher builds a PKCS#12 trust store from the nixpkgs CA roots and the proxy's CA. It then adds these options to the environment:
-
-- `JAVA_TOOL_OPTIONS`: the trust store, and the proxy's host and port.
-- `MAVEN_ARGS`: makes Maven's resolver use those proxy settings.
-
-If `env` sets either variable, the sandbox adds its options after yours.
-
-This covers any tool that runs on the JVM, including Gradle, sbt and Kotlin. Every JVM prints `Picked up JAVA_TOOL_OPTIONS: ...` when it starts.
 
 ## Troubleshooting
 
