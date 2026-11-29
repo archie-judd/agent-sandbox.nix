@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.14.2](https://github.com/archie-judd/agent-sandbox.nix/compare/v5.14.1...v5.14.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* keep git dir read-only in a read-only workspace ([#234](https://github.com/archie-judd/agent-sandbox.nix/issues/234)) ([cc7e0d1](https://github.com/archie-judd/agent-sandbox.nix/commit/cc7e0d1d8103617ffb6df86c897308e7726bb25b))
+
 ## [5.14.1](https://github.com/archie-judd/agent-sandbox.nix/compare/v5.14.0...v5.14.1) (2026-11-29)
 
 
