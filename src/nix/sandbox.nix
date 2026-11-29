@@ -195,7 +195,10 @@ let
     allowedDomains = allowedDomains;
   };
 
-  sandboxBuildSpec = import ./spec.nix { pkgs = pkgs; } {
+  sandboxBuildSpec = import ./spec.nix {
+    pkgs = pkgs;
+    errorPrefix = errorPrefix;
+  } {
     platform = platform;
     outName = outName;
     pkg = pkg;

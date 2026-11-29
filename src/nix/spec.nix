@@ -1,6 +1,6 @@
 # Emits the JSON the launcher reads at startup. Keys are snake_case so the
 # Python side needs no per-field name mapping.
-{ pkgs }:
+{ pkgs, errorPrefix }:
 {
   platform,
   outName,
@@ -62,6 +62,14 @@ let
 
   certutilBinary = if builtins.elem "chromium" allowHeadlessBrowsers then "${pkgs.nssTools}/bin/certutil" else null;
 
+  opensslBinary =
+    if allowedDomains == null then
+      null
+    else if !(pkgs.lib.versionAtLeast pkgs.openssl.version "3.4") then
+      builtins.throw "${errorPrefix} allowedDomains requires OpenSSL 3.4 or newer to build the Java trust store. This nixpkgs has ${pkgs.openssl.version}."
+    else
+      "${pkgs.openssl.bin}/bin/openssl";
+
   dependencies =
     if platform == "linux" then
       {
@@ -73,12 +81,14 @@ let
         python = "${pkgs.python3}/bin/python3";
         nix = nixBinary;
         certutil = certutilBinary;
+        openssl = opensslBinary;
       }
     else
       {
         git = "${pkgs.git}/bin/git";
         python = "${pkgs.python3}/bin/python3";
         nix = nixBinary;
+        openssl = opensslBinary;
       };
 
   # Omitted when allowedDomains is unset, so an unrestricted wrapper does
@@ -134,6 +144,7 @@ let
     closure_paths_file = "${closurePathsFile}";
     cacert_dir = "${pkgs.cacert}/etc/ssl/certs";
     cacert_bundle = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+    cacert_no_trust_rules_bundle = "${pkgs.cacert}/etc/ssl/certs/ca-no-trust-rules-bundle.crt";
     shell = "${bashWrapper}/bin/bash";
     pre_entry_script = "${preEntryScript}";
     sandboxed_binary = "${pkg}/bin/${binName}";

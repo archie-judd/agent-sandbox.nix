@@ -20,6 +20,23 @@ def test_every_unresolvable_value_is_reported_by_attribute(
     assert list(sessions_root.iterdir()) == []
 
 
+def test_java_options_are_added_after_the_declared_ones(
+    build_sandbox: BuildSandbox, launch: Launch
+) -> None:
+    binary = build_sandbox("java-proxy-integration")
+
+    result = launch(binary, 'printf "%s\\n" "$MAVEN_ARGS" "$JAVA_TOOL_OPTIONS"')
+
+    assert result.returncode == 0, result.stderr
+    maven_args, java_tool_options = result.stdout.splitlines()
+    assert maven_args == (
+        "-Duser.setting=true "
+        "-Daether.connector.http.useSystemProperties=true "
+        "-Daether.transport.apache.useSystemProperties=true"
+    )
+    assert java_tool_options.startswith("-Djavax.net.ssl.trustStore=")
+
+
 def test_resolved_values_arrive_with_quoting_intact(
     build_sandbox: BuildSandbox, launch: Launch
 ) -> None:

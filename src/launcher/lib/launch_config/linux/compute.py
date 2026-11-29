@@ -14,6 +14,7 @@ from launcher.lib.constants import (
     NO_PROXY_HOSTS,
     PASSWD,
     SANDBOX_CA_CERT,
+    SANDBOX_JAVA_TRUSTSTORE,
     SECCOMP_FD,
     SECCOMP_FILTER,
     WARN_PREFIX,
@@ -38,6 +39,7 @@ from launcher.lib.launch_config.linux.seccomp import get_unix_deny_filter
 from launcher.lib.launch_config.shared import (
     NIX_STORE,
     SandboxLaunchConfig,
+    get_java_proxy_env,
     get_sessions_root_warnings,
     is_already_bound,
 )
@@ -262,6 +264,12 @@ def _get_bwrap_args(
                 str(session.firefox_policies),
                 str(SANDBOX_FIREFOX_POLICIES),
             ]
+        if session.java_truststore is not None:
+            args += [
+                "--ro-bind",
+                str(session.java_truststore),
+                SANDBOX_JAVA_TRUSTSTORE,
+            ]
 
     args += ["--symlink", str(spec.shell), "/bin/sh"]
     args += ["--symlink", str(spec.dependencies.env), "/usr/bin/env"]
@@ -350,9 +358,17 @@ def compute_launch_config(
         else (spec.cacert_bundle, session.session_dir / CA_CERT)
     )
 
+    if session.proxy is None or session.java_truststore is None:
+        append_env: tuple[str, ...] = ()
+    else:
+        append_env = get_java_proxy_env(
+            PASTA_GATEWAY_IP, session.proxy.port, SANDBOX_JAVA_TRUSTSTORE, None
+        )
+
     return SandboxLaunchConfigLinux(
         argv_before_env=tuple(argv_before_env),
         argv_after_env=tuple(argv_after_env),
+        append_env=append_env,
         passwd=f"user:x:{host.uid}:{host.gid}:sandbox user:{host.real_home}:/bin/sh\n",
         ca_bundle=ca_bundle,
         cleanup=() if session.nss_db is None else (session.nss_db,),

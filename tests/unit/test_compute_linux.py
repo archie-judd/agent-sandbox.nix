@@ -81,6 +81,37 @@ def test_the_proxy_is_reached_through_the_pasta_gateway() -> None:
     assert env["HTTP_PROXY"] == env["HTTPS_PROXY"] == "http://10.0.2.2:12345"
 
 
+def test_java_is_pointed_at_the_proxy_and_the_truststore() -> None:
+    truststore = Path("/sessions/20260101-000000-1-sandboxed-agent/java-truststore.p12")
+
+    config = compute_launch_config(
+        make_spec_linux(),
+        make_host_linux(),
+        make_session(proxy_port=12345, java_truststore=truststore),
+    )
+
+    assert dict(entry.split("=", 1) for entry in config.append_env) == {
+        "MAVEN_ARGS": "-Daether.connector.http.useSystemProperties=true "
+        "-Daether.transport.apache.useSystemProperties=true",
+        "JAVA_TOOL_OPTIONS": '-Djavax.net.ssl.trustStore="/tmp/sandbox-java-truststore.p12" '
+        "-Djavax.net.ssl.trustStoreType=PKCS12 "
+        "-Djavax.net.ssl.trustStorePassword=changeit "
+        "-Dhttp.proxyHost=10.0.2.2 -Dhttp.proxyPort=12345 "
+        "-Dhttps.proxyHost=10.0.2.2 -Dhttps.proxyPort=12345",
+    }
+    assert _contains_run(
+        config.bwrap_args,
+        ["--ro-bind", str(truststore), "/tmp/sandbox-java-truststore.p12"],
+    )
+
+
+def test_java_is_left_alone_without_a_truststore() -> None:
+    config = compute_launch_config(make_spec_linux(), make_host_linux(), make_session(proxy_port=12345))
+
+    assert config.append_env == ()
+    assert "/tmp/sandbox-java-truststore.p12" not in config.bwrap_args
+
+
 def test_no_proxy_is_set_only_when_a_host_port_is_open() -> None:
     closed = compute_launch_config(make_spec_linux(), make_host_linux(), make_session(proxy_port=1))
     opened = compute_launch_config(

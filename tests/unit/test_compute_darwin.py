@@ -26,6 +26,32 @@ def test_claude_code_tmpdir_follows_tmpdir() -> None:
     assert env["CLAUDE_CODE_TMPDIR"] == env["TMPDIR"]
 
 
+def test_java_is_pointed_at_the_proxy_and_the_truststore() -> None:
+    truststore = Path("/sessions/20260101-000000-1-sandboxed-agent/tmp/java-truststore.p12")
+    session = make_session_darwin(proxy_port=12345, java_truststore=truststore)
+
+    config = compute_launch_config(make_spec_darwin(), make_host_darwin(), session)
+
+    assert dict(entry.split("=", 1) for entry in config.append_env) == {
+        "MAVEN_ARGS": "-Daether.connector.http.useSystemProperties=true "
+        "-Daether.transport.apache.useSystemProperties=true",
+        "JAVA_TOOL_OPTIONS": f'-Djavax.net.ssl.trustStore="{truststore}" '
+        "-Djavax.net.ssl.trustStoreType=PKCS12 "
+        "-Djavax.net.ssl.trustStorePassword=changeit "
+        "-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=12345 "
+        "-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=12345 "
+        '-Duser.home="/sessions/20260101-000000-1-sandboxed-agent/home"',
+    }
+
+
+def test_java_is_left_alone_without_a_truststore() -> None:
+    session = make_session_darwin(proxy_port=12345)
+
+    config = compute_launch_config(make_spec_darwin(), make_host_darwin(), session)
+
+    assert config.append_env == ()
+
+
 def _profile(workspace_dir: Path = Path("/home/someone/project")) -> list[str]:
     config = compute_launch_config(
         make_spec_darwin(), make_host_darwin(workspace_dir=workspace_dir), make_session_darwin()
