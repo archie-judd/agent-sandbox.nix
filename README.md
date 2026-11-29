@@ -295,7 +295,7 @@ publishedPorts = [
 
 The default `bindAddr` is `127.0.0.1` which is reachable from host processes only. A wider address exposes whatever the agent runs on that port to everything that can reach that address. Use the narrowest `bindAddr` that serves the caller.
 
-For a worked example, see [`shells/claude-docker.shell.nix`](shells/claude-docker.shell.nix), where a docker container on the host reaches a dev server running in the sandbox.
+For a worked example, see [`shells/claude-docker-playwright.shell.nix`](shells/claude-docker-playwright.shell.nix), where a docker container on the host reaches a dev server running in the sandbox.
 
 ## UNIX-domain sockets
 

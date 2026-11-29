@@ -7,7 +7,7 @@
 #
 # Usage:
 #   export CLAUDE_CODE_OAUTH_TOKEN="<your_token_here>"
-#   nix-shell shells/claude-docker.shell.nix
+#   nix-shell shells/claude-docker-playwright.shell.nix
 #
 #   # in the sandbox
 #   npm run dev
