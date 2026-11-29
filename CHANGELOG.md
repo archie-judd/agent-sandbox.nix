@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.14.0](https://github.com/archie-judd/agent-sandbox.nix/compare/v5.13.2...v5.14.0) (2026-11-29)
+
+
+### Features
+
+* java proxy integration ([#230](https://github.com/archie-judd/agent-sandbox.nix/issues/230)) ([96928b6](https://github.com/archie-judd/agent-sandbox.nix/commit/96928b62f3072c0ccbe754c2a3ee2bc140ea8348))
+
 ## [5.13.2](https://github.com/archie-judd/agent-sandbox.nix/compare/v5.13.1...v5.13.2) (2026-11-28)
 
 
