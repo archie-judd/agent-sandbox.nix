@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.0.1](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.0.0...v6.0.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **macos:** disallow sending signals to the host ([#238](https://github.com/archie-judd/agent-sandbox.nix/issues/238)) ([fd3221a](https://github.com/archie-judd/agent-sandbox.nix/commit/fd3221a201ce3c732fddb4d2821fa6c49a9bab81))
+
 ## [6.0.0](https://github.com/archie-judd/agent-sandbox.nix/compare/v5.14.2...v6.0.0) (2026-11-29)
 
 
