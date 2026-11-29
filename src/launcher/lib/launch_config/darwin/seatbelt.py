@@ -16,7 +16,7 @@ PROCESS_CONTROL = (
     "",
     ";; Process control",
     "(allow process-fork)",
-    "(allow signal)",
+    "(allow signal (target same-sandbox))",
 )
 
 # Host-identifying OIDs (kern.hostname, kern.uuid, hw.model) are deliberately
