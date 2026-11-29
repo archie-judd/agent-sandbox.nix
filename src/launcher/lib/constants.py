@@ -3,6 +3,7 @@
 
 ARGV_BEFORE_ENV = "argv-before-env"
 ARGV_AFTER_ENV = "argv-after-env"
+APPEND_ENV = "append-env"
 BWRAP_ARGS = "bwrap.args"
 NETWORK = "network.json"
 SEATBELT_PROFILE = "seatbelt.sb"
@@ -16,9 +17,11 @@ CA_BUNDLE = "ca-bundle.pem"
 CA_CERT = "ca-cert.pem"
 NSS_DB = "nssdb"
 FIREFOX_POLICIES = "firefox-policies.json"
+JAVA_TRUSTSTORE = "java-truststore.p12"
 # Fixed rather than the session directory's own, so nothing inside the sandbox
 # learns where that is.
 SANDBOX_CA_CERT = "/tmp/sandbox-ca-cert.pem"
+SANDBOX_JAVA_TRUSTSTORE = "/tmp/sandbox-java-truststore.p12"
 PROXY_PID = "proxy.pid"
 PROXY_LOG = "proxy.log"
 LAUNCH_LOG = "launch.log"

@@ -51,6 +51,7 @@ Everything else is denied. Only changes to the project directory and declared rw
 * [Using headless browsers inside the sandbox](#using-headless-browsers-inside-the-sandbox)
     * [Sandbox configuration](#sandbox-configuration)
     * [Driver configuration](#driver-configuration)
+* [Using Java inside the sandbox](#using-java-inside-the-sandbox)
 * [Troubleshooting](#troubleshooting)
     * [Session directories](#session-directories)
     * [Probe the sandbox interactively](#probe-the-sandbox-interactively)
@@ -153,6 +154,7 @@ Set `CLAUDE_CONFIG_DIR` to `$HOME/.claude`, so that Claude writes `~/.claude.jso
 | `publishedPorts` | no | Host TCP ports forwarded INTO the sandbox, so services the agent runs are reachable from outside. Defaults to `[ ]`. Entries are an integer port (bound to `127.0.0.1`) or `{ port = <int>; bindAddr = "<ipv4>"; }`. There is no `null` form. See [Published ports](#published-ports). |
 | `allowNix` | no | If `true`, the sandbox exposes the host's `nix-daemon` socket and the full Nix store. The agent can then run `nix build`, `nix run`, `nix develop`, and similar commands. The sandbox adds `pkgs.nix` to PATH. Requires `allowUnixSockets = true` and a running `nix-daemon`. The launch is refused if you are one of the daemon's `trusted-users`, and asks for confirmation if the daemon does not sandbox its builds. Defaults to `false`. See [Using Nix inside the sandbox](#using-nix-inside-the-sandbox). |
 | `allowHeadlessBrowsers` | no | Headless browser engines for the sandbox to accommodate: `"chromium"` (Google Chrome and Chromium) and `"firefox"`. Defaults to `[ ]`. On Linux, requires `allowUnixSockets = true`. See [Using headless browsers inside the sandbox](#using-headless-browsers-inside-the-sandbox). |
+| `javaProxyIntegration` | no | If `true`, Java and Maven use the proxy and trust its CA. Requires `allowedDomains`. Defaults to `false`. See [Using Java inside the sandbox](#using-java-inside-the-sandbox). |
 
 Symlinks into the Nix store keep working inside the sandbox: the launcher exposes their targets read-only. It looks for them at any depth in `rwDirs` and `roDirs`, but only at the top level of the workspace. It warns about symlinks that point anywhere else.
 
@@ -595,6 +597,19 @@ Chrome's `--no-sandbox` can also be built into the package, with `pkgs.google-ch
 A complete example is at [`shells/claude-chromium.shell.nix`](shells/claude-chromium.shell.nix).
 
 > **Security note:** on macOS, the browsers' own sandboxes are switched off: Chrome by `--no-sandbox`, Firefox by the `MOZ_DISABLE_*_SANDBOX` variables that the sandbox sets. Page content therefore runs with the agent's permissions. This sandbox still confines it. Set `acceptInsecureCerts` only when `allowedDomains` is set. Without the proxy, it turns off certificate checking.
+
+## Using Java inside the sandbox
+
+Set `javaProxyIntegration = true` to integrate the sandbox's proxy with JVM.
+
+At each launch, the launcher builds a PKCS#12 trust store from the nixpkgs CA roots and the proxy's CA. It then adds these options to the environment:
+
+- `JAVA_TOOL_OPTIONS`: the trust store, and the proxy's host and port.
+- `MAVEN_ARGS`: makes Maven's resolver use those proxy settings.
+
+If `env` sets either variable, the sandbox adds its options after yours.
+
+This covers any tool that runs on the JVM, including Gradle, sbt and Kotlin. Every JVM prints `Picked up JAVA_TOOL_OPTIONS: ...` when it starts.
 
 ## Troubleshooting
 

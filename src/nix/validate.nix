@@ -105,6 +105,20 @@ let
     else
       allowHeadlessBrowsers;
 
+  validateJavaProxyIntegration =
+    {
+      javaProxyIntegration,
+      allowedDomains,
+    }:
+    if !(builtins.isBool javaProxyIntegration) then
+      builtins.throw "${errorPrefix} javaProxyIntegration must be a boolean"
+    else if javaProxyIntegration && allowedDomains == null then
+      builtins.throw "${errorPrefix} javaProxyIntegration requires allowedDomains: it points Java at the proxy, which runs only when allowedDomains is set"
+    else if javaProxyIntegration && !(pkgs.lib.versionAtLeast pkgs.openssl.version "3.4") then
+      builtins.throw "${errorPrefix} javaProxyIntegration requires OpenSSL 3.4 or newer to build the Java trust store. This nixpkgs has ${pkgs.openssl.version}."
+    else
+      javaProxyIntegration;
+
   # The launcher joins these into SANDBOX_PROXY_REDIRECT as "host=addr[,...]"
   # and the proxy splits them back apart, so a "," in either half, or an "="
   # in the host, would forge an entry no caller wrote.
@@ -285,6 +299,7 @@ in
   validatePublishedPorts = validatePublishedPorts;
   validateAllowUnixSockets = validateAllowUnixSockets;
   validateAllowHeadlessBrowsers = validateAllowHeadlessBrowsers;
+  validateJavaProxyIntegration = validateJavaProxyIntegration;
   validateWorkspaceDir = validateWorkspaceDir;
   validateProxyRedirects = validateProxyRedirects;
   validateInjectedCredentials = validateInjectedCredentials;

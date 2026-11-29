@@ -11,6 +11,7 @@
   allowNix,
   allowUnixSockets,
   allowHeadlessBrowsers,
+  javaProxyIntegration,
   rwDirs,
   rwFiles,
   roDirs,
@@ -62,6 +63,8 @@ let
 
   certutilBinary = if builtins.elem "chromium" allowHeadlessBrowsers then "${pkgs.nssTools}/bin/certutil" else null;
 
+  opensslBinary = if javaProxyIntegration then "${pkgs.openssl.bin}/bin/openssl" else null;
+
   dependencies =
     if platform == "linux" then
       {
@@ -73,12 +76,14 @@ let
         python = "${pkgs.python3}/bin/python3";
         nix = nixBinary;
         certutil = certutilBinary;
+        openssl = opensslBinary;
       }
     else
       {
         git = "${pkgs.git}/bin/git";
         python = "${pkgs.python3}/bin/python3";
         nix = nixBinary;
+        openssl = opensslBinary;
       };
 
   # Omitted when allowedDomains is unset, so an unrestricted wrapper does
@@ -116,6 +121,7 @@ let
     allow_nix = allowNix;
     allow_unix_sockets = allowUnixSockets;
     allow_headless_browsers = allowHeadlessBrowsers;
+    java_proxy_integration = javaProxyIntegration;
     rw_dirs = rwDirs;
     rw_files = rwFiles;
     ro_dirs = roDirs;
@@ -134,6 +140,7 @@ let
     closure_paths_file = "${closurePathsFile}";
     cacert_dir = "${pkgs.cacert}/etc/ssl/certs";
     cacert_bundle = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+    cacert_no_trust_rules_bundle = "${pkgs.cacert}/etc/ssl/certs/ca-no-trust-rules-bundle.crt";
     shell = "${bashWrapper}/bin/bash";
     pre_entry_script = "${preEntryScript}";
     sandboxed_binary = "${pkg}/bin/${binName}";

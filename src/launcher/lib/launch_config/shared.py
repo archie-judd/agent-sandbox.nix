@@ -15,6 +15,7 @@ class SandboxLaunchConfig:
     # by launch.sh; those values never enter Python.
     argv_before_env: tuple[str, ...]
     argv_after_env: tuple[str, ...]
+    append_env: tuple[str, ...]
     passwd: str
     ca_bundle: tuple[Path, ...]
     cleanup: tuple[Path, ...]
@@ -26,6 +27,20 @@ class SandboxLaunchConfig:
 
 def is_already_bound(path: Path, prefixes: Sequence[Path]) -> bool:
     return any(path == prefix or prefix in path.parents for prefix in prefixes)
+
+
+def get_java_proxy_env(
+    proxy_host: str, proxy_port: int, truststore: str
+) -> tuple[str, ...]:
+    return (
+        "MAVEN_ARGS=-Daether.connector.http.useSystemProperties=true "
+        "-Daether.transport.apache.useSystemProperties=true",
+        f'JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore="{truststore}" '
+        "-Djavax.net.ssl.trustStoreType=PKCS12 "
+        "-Djavax.net.ssl.trustStorePassword=changeit "
+        f"-Dhttp.proxyHost={proxy_host} -Dhttp.proxyPort={proxy_port} "
+        f"-Dhttps.proxyHost={proxy_host} -Dhttps.proxyPort={proxy_port}",
+    )
 
 
 def get_store_symlink_targets(

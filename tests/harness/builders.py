@@ -23,6 +23,7 @@ def make_spec_linux(
     allow_nix: bool = False,
     allowed_host_ports: tuple[int, ...] | None = (),
     published_ports: tuple[PublishedPort, ...] = (),
+    openssl: Path | None = None,
 ) -> SandboxBuildSpecLinux:
     return SandboxBuildSpecLinux(
         version="0.0.0",
@@ -33,6 +34,7 @@ def make_spec_linux(
         allow_nix=allow_nix,
         allow_unix_sockets=allow_nix,
         allow_headless_browsers=(),
+        java_proxy_integration=openssl is not None,
         rw_dirs=(),
         rw_files=(),
         ro_dirs=(),
@@ -46,6 +48,9 @@ def make_spec_linux(
         closure_paths_file=Path("/nix/store/closure"),
         cacert_dir=Path("/nix/store/cacert/etc/ssl/certs"),
         cacert_bundle=Path("/nix/store/cacert/etc/ssl/certs/ca-bundle.crt"),
+        cacert_no_trust_rules_bundle=Path(
+            "/nix/store/cacert/etc/ssl/certs/ca-no-trust-rules-bundle.crt"
+        ),
         shell=Path("/nix/store/bash/bin/bash"),
         pre_entry_script=Path("/nix/store/pre-entry"),
         sandboxed_binary=Path("/nix/store/agent/bin/agent"),
@@ -62,6 +67,7 @@ def make_spec_linux(
             python=Path("/nix/store/python3/bin/python3"),
             nix=Path("/nix/store/nix/bin/nix") if allow_nix else None,
             certutil=None,
+            openssl=openssl,
         ),
     )
 
@@ -72,6 +78,7 @@ def make_spec_darwin(
     allow_unix_sockets: bool = False,
     env_keys: tuple[str, ...] = (),
     injected_credentials: Mapping[str, InjectedCredentialSpec] | None = None,
+    openssl: Path | None = None,
 ) -> SandboxBuildSpecDarwin:
     return SandboxBuildSpecDarwin(
         version="0.0.0",
@@ -82,6 +89,7 @@ def make_spec_darwin(
         allow_nix=allow_nix,
         allow_unix_sockets=allow_unix_sockets,
         allow_headless_browsers=(),
+        java_proxy_integration=openssl is not None,
         rw_dirs=(),
         rw_files=(),
         ro_dirs=(),
@@ -95,6 +103,9 @@ def make_spec_darwin(
         closure_paths_file=Path("/nix/store/closure"),
         cacert_dir=Path("/nix/store/cacert/etc/ssl/certs"),
         cacert_bundle=Path("/nix/store/cacert/etc/ssl/certs/ca-bundle.crt"),
+        cacert_no_trust_rules_bundle=Path(
+            "/nix/store/cacert/etc/ssl/certs/ca-no-trust-rules-bundle.crt"
+        ),
         shell=Path("/nix/store/bash/bin/bash"),
         pre_entry_script=Path("/nix/store/pre-entry"),
         sandboxed_binary=Path("/nix/store/agent/bin/agent"),
@@ -104,6 +115,7 @@ def make_spec_darwin(
             git=Path("/nix/store/git/bin/git"),
             python=Path("/nix/store/python3/bin/python3"),
             nix=Path("/nix/store/nix/bin/nix") if allow_nix else None,
+            openssl=openssl,
         ),
     )
 
@@ -181,17 +193,29 @@ def make_host_linux(
     )
 
 
-def make_session(*, proxy_port: int | None = None) -> SessionState:
+def make_session(
+    *, proxy_port: int | None = None, java_truststore: Path | None = None
+) -> SessionState:
     proxy = None if proxy_port is None else ProxyState(port=proxy_port, pid=1)
-    return SessionState(session_dir=_SESSION_DIR, proxy=proxy, nss_db=None, firefox_policies=None)
-
-
-def make_session_darwin() -> SessionStateDarwin:
-    return SessionStateDarwin(
+    return SessionState(
         session_dir=_SESSION_DIR,
-        proxy=None,
+        proxy=proxy,
         nss_db=None,
         firefox_policies=None,
+        java_truststore=java_truststore,
+    )
+
+
+def make_session_darwin(
+    *, proxy_port: int | None = None, java_truststore: Path | None = None
+) -> SessionStateDarwin:
+    proxy = None if proxy_port is None else ProxyState(port=proxy_port, pid=1)
+    return SessionStateDarwin(
+        session_dir=_SESSION_DIR,
+        proxy=proxy,
+        nss_db=None,
+        firefox_policies=None,
+        java_truststore=java_truststore,
         sandbox_home=_SESSION_DIR / "home",
         sandbox_tmpdir=_SESSION_DIR / "tmp",
     )
