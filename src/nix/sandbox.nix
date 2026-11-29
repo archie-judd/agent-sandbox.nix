@@ -95,7 +95,6 @@ let
       publishedPorts,
       allowUnixSockets,
       allowHeadlessBrowsers,
-      javaProxyIntegration,
       workspaceDir,
       proxyRedirects,
       injectedCredentials,
@@ -105,18 +104,16 @@ let
         builtins.seq publishedPorts (
           builtins.seq allowUnixSockets (
             builtins.seq allowHeadlessBrowsers (
-              builtins.seq javaProxyIntegration (
-                builtins.seq workspaceDir (
-                  builtins.seq proxyRedirects (
-                    builtins.seq injectedCredentials (
-                      pkgs.runCommand outName { meta.mainProgram = outName; } ''
-                        mkdir -p $out/bin
-                        install -m755 ${launchScript} $out/bin/${outName}
-                      ''
-                      // {
-                        buildSpec = buildSpec;
-                      }
-                    )
+              builtins.seq workspaceDir (
+                builtins.seq proxyRedirects (
+                  builtins.seq injectedCredentials (
+                    pkgs.runCommand outName { meta.mainProgram = outName; } ''
+                      mkdir -p $out/bin
+                      install -m755 ${launchScript} $out/bin/${outName}
+                    ''
+                    // {
+                      buildSpec = buildSpec;
+                    }
                   )
                 )
               )
@@ -134,7 +131,6 @@ in
   allowNix ? false,
   allowUnixSockets ? false,
   allowHeadlessBrowsers ? [ ],
-  javaProxyIntegration ? false,
   rwDirs ? [ ],
   rwFiles ? [ ],
   roDirs ? [ ],
@@ -189,11 +185,6 @@ let
     allowHeadlessBrowsers = validatedAllowHeadlessBrowsers;
   };
 
-  validatedJavaProxyIntegration = validate.validateJavaProxyIntegration {
-    javaProxyIntegration = javaProxyIntegration;
-    allowedDomains = allowedDomains;
-  };
-
   validatedWorkspaceDir = validate.validateWorkspaceDir workspaceDir;
 
   validatedProxyRedirects = validate.validateProxyRedirects _proxyRedirects;
@@ -204,7 +195,10 @@ let
     allowedDomains = allowedDomains;
   };
 
-  sandboxBuildSpec = import ./spec.nix { pkgs = pkgs; } {
+  sandboxBuildSpec = import ./spec.nix {
+    pkgs = pkgs;
+    errorPrefix = errorPrefix;
+  } {
     platform = platform;
     outName = outName;
     pkg = pkg;
@@ -224,7 +218,6 @@ let
     publishedPorts = validatedPublishedPorts;
     allowUnixSockets = validatedAllowUnixSockets;
     allowHeadlessBrowsers = validatedAllowHeadlessBrowsers;
-    javaProxyIntegration = validatedJavaProxyIntegration;
     closurePathsFile = closurePathsFile;
     preEntryScript = scripts.preEntryScript;
     bashWrapper = bashWrapper;
@@ -260,7 +253,6 @@ mkWrapper {
   publishedPorts = validatedPublishedPorts;
   allowUnixSockets = validatedAllowUnixSockets;
   allowHeadlessBrowsers = validatedAllowHeadlessBrowsers;
-  javaProxyIntegration = validatedJavaProxyIntegration;
   workspaceDir = validatedWorkspaceDir;
   proxyRedirects = validatedProxyRedirects;
   injectedCredentials = validatedInjectedCredentials;

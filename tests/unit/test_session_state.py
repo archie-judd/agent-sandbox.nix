@@ -130,8 +130,8 @@ def _java_spec(
     )
 
 
-def test_no_java_truststore_without_java_proxy_integration(tmp_path: Path) -> None:
-    spec = dataclasses.replace(make_spec_linux(), proxy=_PROXY)
+def test_no_java_truststore_without_a_proxy(tmp_path: Path) -> None:
+    spec = make_spec_linux(openssl=tmp_path / "openssl")
 
     assert create_java_truststore(spec, tmp_path, tmp_path) is None
 

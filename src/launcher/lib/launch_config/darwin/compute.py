@@ -427,7 +427,10 @@ def compute_launch_config(
         append_env: tuple[str, ...] = ()
     else:
         append_env = get_java_proxy_env(
-            PROXY_LISTEN_HOST, session.proxy.port, str(session.java_truststore)
+            PROXY_LISTEN_HOST,
+            session.proxy.port,
+            str(session.java_truststore),
+            str(session.sandbox_home),
         )
 
     return SandboxLaunchConfigDarwin(

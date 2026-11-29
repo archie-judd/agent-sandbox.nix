@@ -147,13 +147,12 @@ Set `CLAUDE_CONFIG_DIR` to `$HOME/.claude`, so that Claude writes `~/.claude.jso
 | `maskedFiles` | no | Files inside an exposed path that the agent cannot read or write (for example `"$PWD/.env"`). See [Masked paths](#masked-paths). |
 | `env` | no | Additional environment variables, as an attrset |
 | `injectedCredentials` | no | Tokens the proxy adds to requests, so the agent never sees them. Requires `allowedDomains`. See [Injected credentials](#injected-credentials-recommended). |
-| `allowedDomains` | no | Limits the domains the sandbox can reach. Leave it unset for open internet. Accepts a list of domains (all methods allowed), or an attrset that maps each domain to `"*"` or to a list of HTTP methods. `[ ]` blocks all internet access. |
+| `allowedDomains` | no | Limits the domains the sandbox can reach. Leave it unset for open internet. Accepts a list of domains (all methods allowed), or an attrset that maps each domain to `"*"` or to a list of HTTP methods. `[ ]` blocks all internet access. Requires OpenSSL 3.4 or newer in `pkgs` (nixpkgs 25.05 or newer). See [Domain and internet access](#domain-and-internet-access). |
 | `allowUnixSockets` | no | If `true`, the agent can create and connect to UNIX-domain (AF_UNIX) sockets. It can connect in directories it can read, and bind in directories it can write. Defaults to `false`. See [UNIX-domain sockets](#unix-domain-sockets). |
 | `allowedHostPorts` | no | Host-local TCP ports the sandbox can reach. Defaults to `[ ]`. Set it to `null` to allow all host-local TCP ports. Otherwise, entries must be integers from `1` to `65535`. |
 | `publishedPorts` | no | Host TCP ports forwarded INTO the sandbox, so services the agent runs are reachable from outside. Defaults to `[ ]`. Entries are an integer port (bound to `127.0.0.1`) or `{ port = <int>; bindAddr = "<ipv4>"; }`. There is no `null` form. See [Published ports](#published-ports). |
 | `allowNix` | no | If `true`, the sandbox exposes the host's `nix-daemon` socket and the full Nix store. The agent can then run `nix build`, `nix run`, `nix develop`, and similar commands. The sandbox adds `pkgs.nix` to PATH. Requires `allowUnixSockets = true` and a running `nix-daemon`. The launch is refused if you are one of the daemon's `trusted-users`, and asks for confirmation if the daemon does not sandbox its builds. Defaults to `false`. See [Using Nix inside the sandbox](#using-nix-inside-the-sandbox). |
 | `allowHeadlessBrowsers` | no | Headless browser engines for the sandbox to accommodate: `"chromium"` (Google Chrome and Chromium) and `"firefox"`. Defaults to `[ ]`. On Linux, requires `allowUnixSockets = true`. See [Using headless browsers inside the sandbox](#using-headless-browsers-inside-the-sandbox). |
-| `javaProxyIntegration` | no | If `true`, Java and Maven use the proxy and trust its CA. Requires `allowedDomains`. Defaults to `false`. See [Using Java inside the sandbox](#using-java-inside-the-sandbox). |
 
 Symlinks into the Nix store keep working inside the sandbox: the launcher exposes their targets read-only. It looks for them at any depth in `rwDirs` and `roDirs`, but only at the top level of the workspace. It warns about symlinks that point anywhere else.
 
@@ -247,6 +246,8 @@ The sandbox matches domains by suffix, so `"anthropic.com"` also matches all `*.
 To route everything through the proxy and allow everything, use `{ "*" = "*"; }`. This is useful for [deriving a network allowlist](deriving-a-network-allowlist), but it is not a restriction. The proxy warns at startup when a `"*"` entry is present, naming what it permits.
 
 WebSocket connections are permitted only to a domain whose policy is `"*"`.
+
+Java and Maven reach `allowedDomains` with no setup: the sandbox sets `JAVA_TOOL_OPTIONS` and `MAVEN_ARGS`. If `env` sets either, the sandbox's options come after yours, so yours cannot change the proxy or trust store.
 
 #### Path rules
 

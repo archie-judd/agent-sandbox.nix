@@ -362,7 +362,7 @@ def compute_launch_config(
         append_env: tuple[str, ...] = ()
     else:
         append_env = get_java_proxy_env(
-            PASTA_GATEWAY_IP, session.proxy.port, SANDBOX_JAVA_TRUSTSTORE
+            PASTA_GATEWAY_IP, session.proxy.port, SANDBOX_JAVA_TRUSTSTORE, None
         )
 
     return SandboxLaunchConfigLinux(

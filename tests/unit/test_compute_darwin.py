@@ -39,7 +39,8 @@ def test_java_is_pointed_at_the_proxy_and_the_truststore() -> None:
         "-Djavax.net.ssl.trustStoreType=PKCS12 "
         "-Djavax.net.ssl.trustStorePassword=changeit "
         "-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=12345 "
-        "-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=12345",
+        "-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=12345 "
+        '-Duser.home="/sessions/20260101-000000-1-sandboxed-agent/home"',
     }
 
 

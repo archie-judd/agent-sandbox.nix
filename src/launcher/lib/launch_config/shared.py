@@ -30,16 +30,21 @@ def is_already_bound(path: Path, prefixes: Sequence[Path]) -> bool:
 
 
 def get_java_proxy_env(
-    proxy_host: str, proxy_port: int, truststore: str
+    proxy_host: str, proxy_port: int, truststore: str, user_home: str | None
 ) -> tuple[str, ...]:
-    return (
-        "MAVEN_ARGS=-Daether.connector.http.useSystemProperties=true "
-        "-Daether.transport.apache.useSystemProperties=true",
-        f'JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore="{truststore}" '
+    java_tool_options = (
+        f'-Djavax.net.ssl.trustStore="{truststore}" '
         "-Djavax.net.ssl.trustStoreType=PKCS12 "
         "-Djavax.net.ssl.trustStorePassword=changeit "
         f"-Dhttp.proxyHost={proxy_host} -Dhttp.proxyPort={proxy_port} "
-        f"-Dhttps.proxyHost={proxy_host} -Dhttps.proxyPort={proxy_port}",
+        f"-Dhttps.proxyHost={proxy_host} -Dhttps.proxyPort={proxy_port}"
+    )
+    if user_home is not None:
+        java_tool_options += f' -Duser.home="{user_home}"'
+    return (
+        "MAVEN_ARGS=-Daether.connector.http.useSystemProperties=true "
+        "-Daether.transport.apache.useSystemProperties=true",
+        f"JAVA_TOOL_OPTIONS={java_tool_options}",
     )
 
 
