@@ -1,5 +1,16 @@
 # Changelog
 
+## [6.0.0](https://github.com/archie-judd/agent-sandbox.nix/compare/v5.14.2...v6.0.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* Java and Maven no longer trust the proxy by default. Set javaProxyIntegration = true to restore it.
+
+### Features
+
+* gate Java proxy integration behind a flag ([#236](https://github.com/archie-judd/agent-sandbox.nix/issues/236)) ([9babba4](https://github.com/archie-judd/agent-sandbox.nix/commit/9babba4d845487e7dc705ec85bcd35766aac241e))
+
 ## [5.14.2](https://github.com/archie-judd/agent-sandbox.nix/compare/v5.14.1...v5.14.2) (2026-11-29)
 
 
