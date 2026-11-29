@@ -1,3 +1,4 @@
+import subprocess
 import sys
 from pathlib import Path
 
@@ -72,3 +73,42 @@ def test_ro_paths_nested_in_the_workspace_stay_read_only(
         ("create", workspace / "sibling-file"): "ok",
     }
     _assert_untouched(workspace / "vendor", workspace / "pinned.txt")
+
+
+@pytest.fixture
+def ro_workspace_sandbox(build_sandbox: BuildSandbox) -> Path:
+    return build_sandbox("ro-workspace")
+
+
+def _git(*args: str) -> None:
+    subprocess.run(["git", "-c", "init.defaultBranch=main", *args], check=True, capture_output=True)
+
+
+def test_a_read_only_workspace_keeps_its_git_dir_read_only(
+    ro_workspace_sandbox: Path, launch: Launch, tmp_path: Path
+) -> None:
+    workspace = tmp_path / "repo"
+    workspace.mkdir()
+    _git("-C", str(workspace), "init", "-q")
+    _git("-C", str(workspace), "config", "user.email", "test@test.com")
+    _git("-C", str(workspace), "config", "user.name", "Test")
+    _git("-C", str(workspace), "commit", "-q", "--allow-empty", "-m", "initial")
+    config = (workspace / ".git" / "config").read_text()
+    head = (workspace / ".git" / "HEAD").read_text()
+    checks: list[tuple[PathOp, Path]] = [
+        ("write", workspace / ".git" / "config"),
+        ("create", workspace / ".git" / "new-file"),
+    ]
+
+    outcomes = probe_paths(launch, ro_workspace_sandbox, checks, cwd=workspace)
+    commit = launch(
+        ro_workspace_sandbox,
+        "git commit --allow-empty -q -m sandbox-commit && echo commit",
+        cwd=workspace,
+    )
+
+    assert outcomes == {check: READ_ONLY for check in checks}
+    assert commit.stdout == "", commit.stderr
+    assert (workspace / ".git" / "config").read_text() == config
+    assert (workspace / ".git" / "HEAD").read_text() == head
+    assert not (workspace / ".git" / "new-file").exists()
