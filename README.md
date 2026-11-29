@@ -45,6 +45,7 @@ Everything else is denied. Only changes to the project directory and declared rw
     * [What the sandbox exposes](#what-the-sandbox-exposes)
     * [Remote access (push / pull / fetch)](#remote-access-push--pull--fetch)
     * [Read-only paths in the git directory](#read-only-paths-in-the-git-directory)
+    * [Disabling git](#disabling-git)
 * [Masked paths](#masked-paths)
 * [Using Nix inside the sandbox](#using-nix-inside-the-sandbox)
 * [Using headless browsers inside the sandbox](#using-headless-browsers-inside-the-sandbox)
@@ -503,6 +504,14 @@ All other paths stay writable, so commits, fetches, branch switches and history 
 - `git config` cannot write to the repo config. Set repo-level config on the host instead.
 - `git worktree remove` and `git worktree prune` fail, because the protected pointer file makes the worktree directory impossible to remove. Run these commands on the host.
 
+### Disabling git
+
+To launch without git, mask the repository's `.git`, in `maskedDirs` or `maskedFiles`; in a worktree it is a file. The agent then has no access to the repository: nothing in the git directory is exposed.
+
+```nix
+maskedDirs = [ "$PWD/.git" ];
+```
+
 ## Masked paths
 
 `maskedDirs` and `maskedFiles` hide paths inside the workspace or another exposed path. Use them for untracked secrets such as `.env`:
@@ -514,14 +523,7 @@ maskedDirs = [ "$PWD/secrets" ];
 
 On Linux masked files and directories appear empty and read-only. On macOS every access fails with `Operation not permitted`.
 
-- A mask does not hide a file git tracks: the agent can read it from git history. The launcher warns about this, unless git itself is masked.
-
-To launch without git, mask the repository's `.git`, in `maskedDirs` or `maskedFiles`; in a worktree it is a file. The agent then has no access to the repository: nothing in the git directory is exposed.
-
-```nix
-maskedDirs = [ "$PWD/.git" ];
-```
-
+- A mask does not hide a file git tracks: the agent can read it from git history. The launcher warns about this, unless [git itself is masked](#disabling-git).
 - To stop the agent editing a file it should still read, such as `flake.nix`, use `roFiles` instead.
 
 ## Using Nix inside the sandbox
@@ -707,7 +709,7 @@ The sandbox is an isolation boundary. It is not an anonymity boundary, and it is
 - The agent can see your username and home directory path. It needs them to resolve paths such as `$HOME/.claude`.
 - With `allowNix = true`, the agent can read and execute all of `/nix/store`. The store is world-readable on the host anyway. See [Using Nix inside the sandbox](#using-nix-inside-the-sandbox).
 - A launch from a subdirectory still exposes the whole working tree. See [What the sandbox exposes](#what-the-sandbox-exposes).
-- The agent can read the whole git directory, including every branch, stash and reflog entry.
+- The agent can read the whole git directory, including every branch, stash and reflog entry. See [Disabling git](#disabling-git).
 - The agent can use every credential you expose through `rwDirs`, `rwFiles` or `env`, such as `~/.claude`, as your shell can.
 - The agent can edit its own `flake.nix` to weaken the next session's sandbox. Add `"$PWD/flake.nix"` to `roFiles` or `maskedFiles` to prevent this.
 - Only the project directory's repo is protected from hook injection. Nested repos, hooks included, are writable.
