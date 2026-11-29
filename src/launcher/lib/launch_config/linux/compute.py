@@ -299,7 +299,7 @@ def compute_launch_config(
     ]
     prefixes = get_bound_prefixes(spec, host, git)
     binds = get_declared_binds(host, prefixes)
-    git_args, masked = get_git_binds(spec, git)
+    git_args, masked = get_git_binds(spec, host, git)
 
     proxy_port = session.proxy.port if session.proxy is not None else None
     sysctls: dict[str, str] = {}

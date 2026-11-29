@@ -200,17 +200,28 @@ def get_declared_binds(host: HostStateLinux, prefixes: Sequence[Path]) -> Declar
 
 
 def get_git_binds(
-    spec: SandboxBuildSpecLinux, git: GitState | None
+    spec: SandboxBuildSpecLinux, host: HostStateLinux, git: GitState | None
 ) -> tuple[list[str], list[Path]]:
     # A protected path that does not exist yet would otherwise simply be
     # created; binding an empty file over it makes it read-only instead.
     if git is None:
         return [], []
-    args = ["--bind", str(git.common_dir), str(git.common_dir)]
+    ro_dirs = [
+        declared.expanded_path
+        for declared in host.declared
+        if isinstance(declared, DeclaredDir) and declared.mode == "ro"
+    ]
+    args: list[str] = []
+    if not is_already_bound(git.common_dir, ro_dirs):
+        args += ["--bind", str(git.common_dir), str(git.common_dir)]
     masked: list[Path] = []
     for protected in git.protected_dirs:
+        if is_already_bound(protected, ro_dirs):
+            continue
         args.extend(["--ro-bind", str(protected), str(protected)])
     for protected, exists in git.protected_files.items():
+        if is_already_bound(protected, ro_dirs):
+            continue
         if exists:
             args.extend(["--ro-bind", str(protected), str(protected)])
         else:
