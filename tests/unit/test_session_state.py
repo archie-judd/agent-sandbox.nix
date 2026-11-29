@@ -126,12 +126,26 @@ def _java_spec(
     bundle: Path,
 ) -> SandboxBuildSpecLinux | SandboxBuildSpecDarwin:
     return dataclasses.replace(
-        make_spec(openssl=openssl), proxy=_PROXY, cacert_no_trust_rules_bundle=bundle
+        make_spec(openssl=openssl),
+        java_proxy_integration=True,
+        proxy=_PROXY,
+        cacert_no_trust_rules_bundle=bundle,
     )
 
 
 def test_no_java_truststore_without_a_proxy(tmp_path: Path) -> None:
-    spec = make_spec_linux(openssl=tmp_path / "openssl")
+    spec = dataclasses.replace(
+        make_spec_linux(openssl=tmp_path / "openssl"), java_proxy_integration=True
+    )
+
+    assert create_java_truststore(spec, tmp_path, tmp_path) is None
+
+
+def test_no_java_truststore_without_java_proxy_integration(tmp_path: Path) -> None:
+    spec = dataclasses.replace(
+        _java_spec(make_spec_linux, tmp_path / "openssl", tmp_path / "bundle.crt"),
+        java_proxy_integration=False,
+    )
 
     assert create_java_truststore(spec, tmp_path, tmp_path) is None
 
