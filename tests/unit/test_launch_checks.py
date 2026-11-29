@@ -260,3 +260,10 @@ def test_a_machine_without_a_unix_socket_filter_is_refused() -> None:
 
     assert len(refusals) == 1
     assert "no AF_UNIX seccomp filter is available for this machine (riscv64" in refusals[0]
+
+
+def test_a_host_with_no_new_privs_is_refused() -> None:
+    refusals = get_launch_refusals(make_spec_linux(), make_host_linux(no_new_privs=True))
+
+    assert len(refusals) == 1
+    assert "cannot launch with no_new_privs set" in refusals[0]

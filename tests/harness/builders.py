@@ -165,6 +165,7 @@ def make_host_linux(
     nix_daemon_socket: Path | None = None,
     machine: str = "x86_64",
     ipv6_available: bool = True,
+    no_new_privs: bool = False,
 ) -> HostStateLinux:
     return HostStateLinux(
         workspace_dir=_HOME / "project",
@@ -188,6 +189,7 @@ def make_host_linux(
         systemd_resolv_conf=None,
         machine=machine,
         ipv6_available=ipv6_available,
+        no_new_privs=no_new_privs,
     )
 
 

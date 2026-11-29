@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 from launcher.lib.build_spec import SandboxBuildSpecDarwin, SandboxBuildSpecLinux
-from launcher.lib.constants import ERROR_PREFIX, WARN_PREFIX
+from launcher.lib.constants import ERROR_PREFIX, ISSUES_URL, WARN_PREFIX
 from launcher.lib.host_state import (
     DeclaredDir,
     DeclaredPath,
@@ -321,6 +321,17 @@ def get_launch_refusals(
             f"no AF_UNIX seccomp filter is available for this machine "
             f"({host.machine}; supported: {supported}). Set "
             f"allowUnixSockets = true to launch without the denial."
+        )
+
+    if (
+        spec.platform == "linux"
+        and isinstance(host, HostStateLinux)
+        and host.no_new_privs
+    ):
+        refusals.append(
+            f"cannot launch with no_new_privs set, which some editor terminals "
+            f"(buildFHSEnv, Flatpak) and systemd units set. Launch from another "
+            f"terminal, or open an issue at {ISSUES_URL} if you can't."
         )
 
     # Refused rather than warned: the store grant allowNix trades away is

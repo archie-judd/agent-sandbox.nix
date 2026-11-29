@@ -41,3 +41,4 @@ SESSION_RETENTION = 25
 INFO_PREFIX = "[INFO][agent-sandbox.nix]"
 WARN_PREFIX = "[WARN][agent-sandbox.nix]"
 ERROR_PREFIX = "[ERROR][agent-sandbox.nix]"
+ISSUES_URL = "https://github.com/archie-judd/agent-sandbox.nix/issues"

@@ -95,6 +95,7 @@ class HostStateLinux(HostState):
     systemd_resolv_conf: Path | None
     machine: str
     ipv6_available: bool
+    no_new_privs: bool
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -335,6 +336,18 @@ def _has_controlling_terminal() -> bool:
         return False
     os.close(handle)
     return True
+
+
+def _read_no_new_privs() -> bool:
+    try:
+        with open("/proc/self/status", encoding="utf-8") as status:
+            for line in status:
+                key, _, value = line.partition(":")
+                if key == "NoNewPrivs":
+                    return value.strip() == "1"
+    except OSError:
+        return False
+    return False
 
 
 def _get_stdin_tty() -> Path | None:
@@ -631,6 +644,7 @@ def read_host_state_linux(spec: SandboxBuildSpecLinux) -> HostStateLinux:
         systemd_resolv_conf=systemd_resolv_conf,
         machine=os.uname().machine,
         ipv6_available=_path_exists(IPV6_SYSCTL_DIR),
+        no_new_privs=_read_no_new_privs(),
     )
 
 
