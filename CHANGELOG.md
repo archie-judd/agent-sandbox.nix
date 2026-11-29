@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.14.1](https://github.com/archie-judd/agent-sandbox.nix/compare/v5.14.0...v5.14.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* refuse launch with NoNewPrivs ([#232](https://github.com/archie-judd/agent-sandbox.nix/issues/232)) ([1d676cf](https://github.com/archie-judd/agent-sandbox.nix/commit/1d676cf6bb41660bb9e44e7a6d8f0d46c12a835f))
+
 ## [5.14.0](https://github.com/archie-judd/agent-sandbox.nix/compare/v5.13.2...v5.14.0) (2026-11-29)
 
 
