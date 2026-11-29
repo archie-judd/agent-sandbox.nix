@@ -293,7 +293,7 @@ def create_java_truststore(
     destination_dir: Path,
 ) -> Path | None:
     openssl = spec.dependencies.openssl
-    if spec.proxy is None or openssl is None:
+    if not spec.java_proxy_integration or spec.proxy is None or openssl is None:
         return None
 
     truststore = destination_dir / JAVA_TRUSTSTORE

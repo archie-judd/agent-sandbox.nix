@@ -95,6 +95,7 @@ let
       publishedPorts,
       allowUnixSockets,
       allowHeadlessBrowsers,
+      javaProxyIntegration,
       workspaceDir,
       proxyRedirects,
       injectedCredentials,
@@ -104,16 +105,18 @@ let
         builtins.seq publishedPorts (
           builtins.seq allowUnixSockets (
             builtins.seq allowHeadlessBrowsers (
-              builtins.seq workspaceDir (
-                builtins.seq proxyRedirects (
-                  builtins.seq injectedCredentials (
-                    pkgs.runCommand outName { meta.mainProgram = outName; } ''
-                      mkdir -p $out/bin
-                      install -m755 ${launchScript} $out/bin/${outName}
-                    ''
-                    // {
-                      buildSpec = buildSpec;
-                    }
+              builtins.seq javaProxyIntegration (
+                builtins.seq workspaceDir (
+                  builtins.seq proxyRedirects (
+                    builtins.seq injectedCredentials (
+                      pkgs.runCommand outName { meta.mainProgram = outName; } ''
+                        mkdir -p $out/bin
+                        install -m755 ${launchScript} $out/bin/${outName}
+                      ''
+                      // {
+                        buildSpec = buildSpec;
+                      }
+                    )
                   )
                 )
               )
@@ -131,6 +134,7 @@ in
   allowNix ? false,
   allowUnixSockets ? false,
   allowHeadlessBrowsers ? [ ],
+  javaProxyIntegration ? false,
   rwDirs ? [ ],
   rwFiles ? [ ],
   roDirs ? [ ],
@@ -179,6 +183,11 @@ let
 
   validatedAllowHeadlessBrowsers = validate.validateAllowHeadlessBrowsers allowHeadlessBrowsers;
 
+  validatedJavaProxyIntegration = validate.validateJavaProxyIntegration {
+    javaProxyIntegration = javaProxyIntegration;
+    allowedDomains = allowedDomains;
+  };
+
   validatedAllowUnixSockets = validate.validateAllowUnixSockets {
     allowNix = allowNix;
     allowUnixSockets = allowUnixSockets;
@@ -218,6 +227,7 @@ let
     publishedPorts = validatedPublishedPorts;
     allowUnixSockets = validatedAllowUnixSockets;
     allowHeadlessBrowsers = validatedAllowHeadlessBrowsers;
+    javaProxyIntegration = validatedJavaProxyIntegration;
     closurePathsFile = closurePathsFile;
     preEntryScript = scripts.preEntryScript;
     bashWrapper = bashWrapper;
@@ -253,6 +263,7 @@ mkWrapper {
   publishedPorts = validatedPublishedPorts;
   allowUnixSockets = validatedAllowUnixSockets;
   allowHeadlessBrowsers = validatedAllowHeadlessBrowsers;
+  javaProxyIntegration = validatedJavaProxyIntegration;
   workspaceDir = validatedWorkspaceDir;
   proxyRedirects = validatedProxyRedirects;
   injectedCredentials = validatedInjectedCredentials;

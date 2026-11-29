@@ -11,6 +11,7 @@
   allowNix,
   allowUnixSockets,
   allowHeadlessBrowsers,
+  javaProxyIntegration,
   rwDirs,
   rwFiles,
   roDirs,
@@ -63,10 +64,10 @@ let
   certutilBinary = if builtins.elem "chromium" allowHeadlessBrowsers then "${pkgs.nssTools}/bin/certutil" else null;
 
   opensslBinary =
-    if allowedDomains == null then
+    if !javaProxyIntegration then
       null
     else if !(pkgs.lib.versionAtLeast pkgs.openssl.version "3.4") then
-      builtins.throw "${errorPrefix} allowedDomains requires OpenSSL 3.4 or newer to build the Java trust store. This nixpkgs has ${pkgs.openssl.version}."
+      builtins.throw "${errorPrefix} javaProxyIntegration requires OpenSSL 3.4 or newer to build the Java trust store. This nixpkgs has ${pkgs.openssl.version}."
     else
       "${pkgs.openssl.bin}/bin/openssl";
 
@@ -126,6 +127,7 @@ let
     allow_nix = allowNix;
     allow_unix_sockets = allowUnixSockets;
     allow_headless_browsers = allowHeadlessBrowsers;
+    java_proxy_integration = javaProxyIntegration;
     rw_dirs = rwDirs;
     rw_files = rwFiles;
     ro_dirs = roDirs;

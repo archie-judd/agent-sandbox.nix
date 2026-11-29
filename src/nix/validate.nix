@@ -105,6 +105,15 @@ let
     else
       allowHeadlessBrowsers;
 
+  validateJavaProxyIntegration =
+    { javaProxyIntegration, allowedDomains }:
+    if !(builtins.isBool javaProxyIntegration) then
+      builtins.throw "${errorPrefix} javaProxyIntegration must be a boolean"
+    else if javaProxyIntegration && allowedDomains == null then
+      builtins.throw "${errorPrefix} javaProxyIntegration requires allowedDomains: Java is pointed at the proxy, which runs only when allowedDomains is set"
+    else
+      javaProxyIntegration;
+
   # The launcher joins these into SANDBOX_PROXY_REDIRECT as "host=addr[,...]"
   # and the proxy splits them back apart, so a "," in either half, or an "="
   # in the host, would forge an entry no caller wrote.
@@ -285,6 +294,7 @@ in
   validatePublishedPorts = validatePublishedPorts;
   validateAllowUnixSockets = validateAllowUnixSockets;
   validateAllowHeadlessBrowsers = validateAllowHeadlessBrowsers;
+  validateJavaProxyIntegration = validateJavaProxyIntegration;
   validateWorkspaceDir = validateWorkspaceDir;
   validateProxyRedirects = validateProxyRedirects;
   validateInjectedCredentials = validateInjectedCredentials;

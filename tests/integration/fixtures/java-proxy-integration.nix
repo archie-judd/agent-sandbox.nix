@@ -8,6 +8,7 @@ sandbox.mkSandbox {
   outName = "sandboxed-bash";
   allowedPackages = [ pkgs.coreutils ];
   allowedDomains = [ ];
+  javaProxyIntegration = true;
   env = {
     MAVEN_ARGS = "-Duser.setting=true";
   };
