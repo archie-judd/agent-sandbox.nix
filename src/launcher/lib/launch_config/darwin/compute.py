@@ -225,7 +225,10 @@ def _get_passwd(host: HostStateDarwin) -> str:
 
 
 def _get_computed_env(
-    spec: SandboxBuildSpecDarwin, host: HostStateDarwin, session: SessionStateDarwin
+    spec: SandboxBuildSpecDarwin,
+    host: HostStateDarwin,
+    session: SessionStateDarwin,
+    git: GitState | None,
 ) -> list[str]:
     pairs = [
         f"HOME={session.sandbox_home}",
@@ -241,6 +244,8 @@ def _get_computed_env(
     ]
     if host.term is not None:
         pairs.insert(1, f"TERM={host.term}")
+    if git is not None:
+        pairs.append("AGENT_SANDBOX_GIT_ENABLED=1")
     if "chromium" in spec.allow_headless_browsers:
         pairs += [
             f"MAC_CHROMIUM_TMPDIR={session.sandbox_tmpdir}",
@@ -418,7 +423,7 @@ def compute_launch_config(
         if mask.is_tracked and not host.git_masked
     ]
 
-    argv_before_env = [str(SYSTEM_ENV), "-i"] + _get_computed_env(spec, host, session)
+    argv_before_env = [str(SYSTEM_ENV), "-i"] + _get_computed_env(spec, host, session, git)
     argv_after_env = [
         str(SANDBOX_EXEC),
         "-f",

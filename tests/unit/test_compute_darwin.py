@@ -2,8 +2,9 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
-
 from harness.builders import make_host_darwin, make_session_darwin, make_spec_darwin
+
+from launcher.lib.git_state import GitState
 from launcher.lib.host_state import DeclaredDir
 from launcher.lib.launch_config.darwin.compute import compute_launch_config
 from launcher.lib.symlinks import ResolvedPath
@@ -32,7 +33,9 @@ def test_claude_code_tmpdir_follows_tmpdir() -> None:
 
 
 def test_java_is_pointed_at_the_proxy_and_the_truststore() -> None:
-    truststore = Path("/sessions/20260101-000000-1-sandboxed-agent/tmp/java-truststore.p12")
+    truststore = Path(
+        "/sessions/20260101-000000-1-sandboxed-agent/tmp/java-truststore.p12"
+    )
     session = make_session_darwin(proxy_port=12345, java_truststore=truststore)
 
     config = compute_launch_config(make_spec_darwin(), make_host_darwin(), session)
@@ -59,7 +62,9 @@ def test_java_is_left_alone_without_a_truststore() -> None:
 
 def _profile(workspace_dir: Path = Path("/home/someone/project")) -> list[str]:
     config = compute_launch_config(
-        make_spec_darwin(), make_host_darwin(workspace_dir=workspace_dir), make_session_darwin()
+        make_spec_darwin(),
+        make_host_darwin(workspace_dir=workspace_dir),
+        make_session_darwin(),
     )
     return list(config.seatbelt_profile_lines)
 
@@ -93,7 +98,9 @@ def test_ancestors_between_home_and_workspace_are_stat_only() -> None:
     lines = _profile(Path("/home/someone/a/b/c/d/e"))
 
     for ancestor in ("a", "a/b", "a/b/c", "a/b/c/d"):
-        assert f'(allow file-read-metadata (literal "/home/someone/{ancestor}"))' in lines
+        assert (
+            f'(allow file-read-metadata (literal "/home/someone/{ancestor}"))' in lines
+        )
 
 
 def test_nothing_under_usr_bin_is_executable_but_env() -> None:
@@ -107,7 +114,11 @@ def test_nothing_under_usr_bin_is_executable_but_env() -> None:
 def test_git_is_told_never_to_invent_an_identity() -> None:
     env = _env()
 
-    assert (env["GIT_CONFIG_COUNT"], env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]) == (
+    assert (
+        env["GIT_CONFIG_COUNT"],
+        env["GIT_CONFIG_KEY_0"],
+        env["GIT_CONFIG_VALUE_0"],
+    ) == (
         "1",
         "user.useConfigOnly",
         "true",
@@ -124,7 +135,9 @@ def test_allow_nix_grants_the_store_and_the_daemon_socket_only_with_a_socket() -
         make_session_darwin(),
     ).seatbelt_profile_lines
     without_nix = compute_launch_config(
-        make_spec_darwin(), make_host_darwin(closure_paths=closure), make_session_darwin()
+        make_spec_darwin(),
+        make_host_darwin(closure_paths=closure),
+        make_session_darwin(),
     ).seatbelt_profile_lines
 
     assert '(allow file-read* (subpath "/nix/store"))' in with_nix
@@ -134,7 +147,9 @@ def test_allow_nix_grants_the_store_and_the_daemon_socket_only_with_a_socket() -
     assert '(allow file-read* (subpath "/nix/store/aaa-coreutils"))' in without_nix
 
 
-def _declared_dir(path: Path, mode: Literal["rw", "ro"], link_target: Path) -> DeclaredDir:
+def _declared_dir(
+    path: Path, mode: Literal["rw", "ro"], link_target: Path
+) -> DeclaredDir:
     return DeclaredDir(
         unexpanded_path=str(path),
         expanded_path=path,
@@ -144,15 +159,21 @@ def _declared_dir(path: Path, mode: Literal["rw", "ro"], link_target: Path) -> D
         hops=(),
         unfollowed_symlink=None,
         inner_symlinks=(
-            ResolvedPath(physical_path=path / "link", parent_symlinks=(), hops=(link_target,)),
+            ResolvedPath(
+                physical_path=path / "link", parent_symlinks=(), hops=(link_target,)
+            ),
         ),
     )
 
 
 @pytest.mark.parametrize("mode", ["rw", "ro"])
-def test_a_symlink_within_a_declared_dir_is_not_warned_about(mode: Literal["rw", "ro"]) -> None:
+def test_a_symlink_within_a_declared_dir_is_not_warned_about(
+    mode: Literal["rw", "ro"],
+) -> None:
     cache = Path("/home/someone/.cache/uv")
-    host = make_host_darwin(declared=(_declared_dir(cache, mode, cache / "archive-v0" / "abc"),))
+    host = make_host_darwin(
+        declared=(_declared_dir(cache, mode, cache / "archive-v0" / "abc"),)
+    )
 
     config = compute_launch_config(make_spec_darwin(), host, make_session_darwin())
 
@@ -162,7 +183,9 @@ def test_a_symlink_within_a_declared_dir_is_not_warned_about(mode: Literal["rw",
 def test_a_symlink_within_the_workspace_is_not_warned_about() -> None:
     workspace = Path("/home/someone/project")
     link = ResolvedPath(
-        physical_path=workspace / "link", parent_symlinks=(), hops=(workspace / "src" / "target",)
+        physical_path=workspace / "link",
+        parent_symlinks=(),
+        hops=(workspace / "src" / "target",),
     )
     host = make_host_darwin(workspace_dir=workspace, workspace_inner_symlinks=(link,))
 
@@ -182,3 +205,24 @@ def test_a_symlink_outside_every_grant_is_still_warned_about() -> None:
         f"[WARN][agent-sandbox.nix] ignoring symlink to '{outside}': outside "
         "permitted paths. Declare it as a rwDir, rwFile, roDir or roFile to allow access.",
     )
+
+
+def test_git_enabled_is_set_only_when_git_is_usable() -> None:
+    workspace = Path("/home/someone/project")
+    git = GitState(
+        common_dir=workspace / ".git",
+        repo_root=workspace,
+        work_tree_root=workspace,
+        protected_dirs=(),
+        protected_files={},
+    )
+
+    with_git = compute_launch_config(
+        make_spec_darwin(), make_host_darwin(git=git), make_session_darwin()
+    ).argv_before_env
+    without_git = compute_launch_config(
+        make_spec_darwin(), make_host_darwin(), make_session_darwin()
+    ).argv_before_env
+
+    assert "AGENT_SANDBOX_GIT_ENABLED=1" in with_git
+    assert not any(arg.startswith("AGENT_SANDBOX_GIT_ENABLED=") for arg in without_git)
