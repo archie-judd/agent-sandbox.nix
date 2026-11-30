@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.0.3](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.0.2...v6.0.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* don't warn about git if no git ([#241](https://github.com/archie-judd/agent-sandbox.nix/issues/241)) ([cbb69bb](https://github.com/archie-judd/agent-sandbox.nix/commit/cbb69bb9b4e8b87e668272c38a6f05bbac11098f))
+
 ## [6.0.2](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.0.1...v6.0.2) (2026-11-30)
 
 
