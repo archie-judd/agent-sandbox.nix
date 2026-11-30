@@ -396,6 +396,17 @@ def compute_launch_config(
         exposed = [NIX_STORE]
     else:
         exposed = list(host.closure_paths)
+    exposed += [
+        declared.expanded_path
+        for declared in host.declared
+        if isinstance(declared, DeclaredDir)
+    ]
+    exposed.append(host.workspace_dir)
+    repo_root = get_grantable_repo_root(host, git)
+    if repo_root is not None:
+        exposed.append(repo_root)
+    if git is not None:
+        exposed.append(git.common_dir)
     store_targets, target_warnings = get_store_symlink_targets(
         host.declared, host.workspace_inner_symlinks, exposed, host.masked
     )
