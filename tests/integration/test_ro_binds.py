@@ -52,6 +52,19 @@ def test_ro_paths_are_not_writable(ro_sandbox: Path, launch: Launch, fake_home: 
     _assert_untouched(fake_home / ".test-ro-dir", fake_home / ".test-ro-file")
 
 
+def test_a_symlink_within_a_ro_dir_launches_without_a_warning(
+    ro_sandbox: Path, launch: Launch, fake_home: Path
+) -> None:
+    ro_dir = fake_home / ".test-ro-dir"
+    (ro_dir / "link").symlink_to(ro_dir / "contents.txt")
+
+    result = launch(ro_sandbox, 'cat "$HOME/.test-ro-dir/link"')
+
+    assert result.returncode == 0, result.stderr
+    assert "ignoring symlink" not in result.stderr
+    assert result.stdout == "dir-content\n"
+
+
 def test_ro_paths_nested_in_the_workspace_stay_read_only(
     ro_sandbox: Path, launch: Launch, fake_home: Path
 ) -> None:

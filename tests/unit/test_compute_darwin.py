@@ -1,7 +1,12 @@
 from pathlib import Path
+from typing import Literal
+
+import pytest
 
 from harness.builders import make_host_darwin, make_session_darwin, make_spec_darwin
+from launcher.lib.host_state import DeclaredDir
 from launcher.lib.launch_config.darwin.compute import compute_launch_config
+from launcher.lib.symlinks import ResolvedPath
 
 
 def _env() -> dict[str, str]:
@@ -127,3 +132,53 @@ def test_allow_nix_grants_the_store_and_the_daemon_socket_only_with_a_socket() -
     assert '(allow file-read* (subpath "/nix/store"))' not in without_nix
     assert not any("/nix/var" in line for line in without_nix)
     assert '(allow file-read* (subpath "/nix/store/aaa-coreutils"))' in without_nix
+
+
+def _declared_dir(path: Path, mode: Literal["rw", "ro"], link_target: Path) -> DeclaredDir:
+    return DeclaredDir(
+        unexpanded_path=str(path),
+        expanded_path=path,
+        mode=mode,
+        exists=True,
+        parent_symlinks=(),
+        hops=(),
+        unfollowed_symlink=None,
+        inner_symlinks=(
+            ResolvedPath(physical_path=path / "link", parent_symlinks=(), hops=(link_target,)),
+        ),
+    )
+
+
+@pytest.mark.parametrize("mode", ["rw", "ro"])
+def test_a_symlink_within_a_declared_dir_is_not_warned_about(mode: Literal["rw", "ro"]) -> None:
+    cache = Path("/home/someone/.cache/uv")
+    host = make_host_darwin(declared=(_declared_dir(cache, mode, cache / "archive-v0" / "abc"),))
+
+    config = compute_launch_config(make_spec_darwin(), host, make_session_darwin())
+
+    assert config.warnings == ()
+
+
+def test_a_symlink_within_the_workspace_is_not_warned_about() -> None:
+    workspace = Path("/home/someone/project")
+    link = ResolvedPath(
+        physical_path=workspace / "link", parent_symlinks=(), hops=(workspace / "src" / "target",)
+    )
+    host = make_host_darwin(workspace_dir=workspace, workspace_inner_symlinks=(link,))
+
+    config = compute_launch_config(make_spec_darwin(), host, make_session_darwin())
+
+    assert config.warnings == ()
+
+
+def test_a_symlink_outside_every_grant_is_still_warned_about() -> None:
+    cache = Path("/home/someone/.cache/uv")
+    outside = Path("/home/someone/secret")
+    host = make_host_darwin(declared=(_declared_dir(cache, "rw", outside),))
+
+    config = compute_launch_config(make_spec_darwin(), host, make_session_darwin())
+
+    assert config.warnings == (
+        f"[WARN][agent-sandbox.nix] ignoring symlink to '{outside}': outside "
+        "permitted paths. Declare it as a rwDir, rwFile, roDir or roFile to allow access.",
+    )

@@ -61,6 +61,21 @@ def test_declared_rw_paths_are_writable(
     assert outcomes == {check: "ok" for check in checks}
 
 
+def test_a_symlink_within_an_rw_dir_launches_without_a_warning(
+    symlinks: Path, launch: Launch, fake_home: Path
+) -> None:
+    state_dir = fake_home / ".test-state-dir"
+    (state_dir / "target").write_text("in-bounds content")
+    (state_dir / "link").symlink_to(state_dir / "target")
+
+    started = launch(symlinks, "true")
+    outcomes = probe_paths(launch, symlinks, [("read", Path("$HOME/.test-state-dir/target"))])
+
+    assert started.returncode == 0, started.stderr
+    assert "ignoring symlink" not in started.stderr
+    assert outcomes == {("read", Path("$HOME/.test-state-dir/target")): "ok"}
+
+
 def test_store_paths_outside_the_closure_are_hidden_unless_named(
     symlinks: Path, launch: Launch, store: dict[str, Path]
 ) -> None:
