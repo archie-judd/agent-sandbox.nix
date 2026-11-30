@@ -125,7 +125,10 @@ class SandboxLaunchConfigLinux(SandboxLaunchConfig):
 
 
 def _get_computed_env(
-    spec: SandboxBuildSpecLinux, host: HostStateLinux, session: SessionState
+    spec: SandboxBuildSpecLinux,
+    host: HostStateLinux,
+    session: SessionState,
+    git: GitState | None,
 ) -> list[str]:
     # Passed through bubblewrap's environment rather than --setenv, which
     # also keeps the values off world-readable /proc/<pid>/cmdline.
@@ -142,6 +145,8 @@ def _get_computed_env(
     ]
     if host.term is not None:
         pairs.insert(1, f"TERM={host.term}")
+    if git is not None:
+        pairs.append("AGENT_SANDBOX_GIT_ENABLED=1")
     if host.nix_daemon_socket is not None:
         pairs.append(f"NIX_DAEMON_SOCKET_PATH={host.nix_daemon_socket}")
 
@@ -338,7 +343,7 @@ def compute_launch_config(
             str(spec.dependencies.env),
             "-i",
         ]
-        + _get_computed_env(spec, host, session)
+        + _get_computed_env(spec, host, session, git)
     )
     # Bubblewrap's arguments are inline rather than read via --args, which
     # needs an inherited descriptor pasta does not pass to its child.

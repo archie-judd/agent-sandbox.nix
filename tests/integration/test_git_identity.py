@@ -41,6 +41,16 @@ def test_without_an_identity_commits_fail_closed_and_the_launch_warns(
     assert _commit_count(repo) == 0
 
 
+def test_a_masked_git_dir_launches_without_an_identity_warning(
+    build_sandbox: BuildSandbox, launch: Launch, repo: Path
+) -> None:
+    result = launch(build_sandbox("git-masked"), "true", cwd=repo)
+
+    assert result.returncode == 0, result.stderr
+    assert "git: masked" in result.stderr
+    assert NO_IDENTITY_WARNING not in result.stderr
+
+
 def test_an_identity_declared_in_env_is_used_without_a_warning(
     build_sandbox: BuildSandbox, launch: Launch, repo: Path
 ) -> None:

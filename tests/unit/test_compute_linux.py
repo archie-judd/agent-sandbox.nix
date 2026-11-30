@@ -3,6 +3,7 @@ from typing import Sequence
 
 from harness.builders import make_host_linux, make_session, make_spec_linux
 from launcher.lib.build_spec import PublishedPort
+from launcher.lib.git_state import GitState
 from launcher.lib.launch_config.linux.compute import compute_launch_config
 
 
@@ -170,3 +171,24 @@ def test_ipv6_is_left_alone_on_a_host_without_it() -> None:
     config = compute_launch_config(make_spec_linux(), host, make_session())
 
     assert not any("ipv6" in path for path in config.network.sysctls)
+
+
+def test_git_enabled_is_set_only_when_git_is_usable() -> None:
+    workspace = Path("/home/someone/project")
+    git = GitState(
+        common_dir=workspace / ".git",
+        repo_root=workspace,
+        work_tree_root=workspace,
+        protected_dirs=(),
+        protected_files={},
+    )
+
+    with_git = compute_launch_config(
+        make_spec_linux(), make_host_linux(git=git), make_session()
+    ).argv_before_env
+    without_git = compute_launch_config(
+        make_spec_linux(), make_host_linux(), make_session()
+    ).argv_before_env
+
+    assert "AGENT_SANDBOX_GIT_ENABLED=1" in with_git
+    assert not any(arg.startswith("AGENT_SANDBOX_GIT_ENABLED=") for arg in without_git)
