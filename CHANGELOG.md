@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.0.2](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.0.1...v6.0.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* don't warn about symlinks in bound dirs ([#240](https://github.com/archie-judd/agent-sandbox.nix/issues/240)) ([baa129c](https://github.com/archie-judd/agent-sandbox.nix/commit/baa129c1678c4df889df4d5062dedcc44cd8d694))
+
 ## [6.0.1](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.0.0...v6.0.1) (2026-11-29)
 
 
