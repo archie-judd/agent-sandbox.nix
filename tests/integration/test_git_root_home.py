@@ -2,6 +2,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from harness.build import BuildSandbox
 from harness.launch import Launch
 from harness.probes import PathOp, probe_paths
@@ -36,6 +38,26 @@ def test_a_repo_rooted_at_home_is_not_exposed(
     assert DISABLED in git.stderr
     assert git.stdout.split() == ["has-git", "NO-REPO"]
     assert outcomes == {checks[0]: HIDDEN, checks[1]: "ok", checks[2]: "ok"}
+
+
+@pytest.mark.darwin
+def test_a_repo_rooted_at_home_can_be_stat_but_not_read(
+    build_sandbox: BuildSandbox, launch: Launch, fake_home: Path
+) -> None:
+    _init(fake_home)
+    project = fake_home / "subdir"
+    project.mkdir()
+    sandbox = build_sandbox("git-topologies")
+    checks: list[tuple[PathOp, Path]] = [
+        ("stat", fake_home / ".git"),
+        ("read", fake_home / ".git" / "HEAD"),
+    ]
+
+    git = launch(sandbox, NOT_A_REPO_SCRIPT, cwd=project)
+    outcomes = probe_paths(launch, sandbox, checks, cwd=project)
+
+    assert git.stdout.split() == ["has-git", "NO-REPO"]
+    assert outcomes == {checks[0]: "ok", checks[1]: "EPERM"}
 
 
 def test_a_repo_rooted_above_home_is_not_exposed(

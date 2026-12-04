@@ -101,6 +101,10 @@ def _get_traversal_ancestors(
     return unique
 
 
+def _get_git_discovery_dirs(host: HostStateDarwin) -> list[Path]:
+    return _get_ancestors(host.workspace_dir, Path("/")) + [Path("/")]
+
+
 def _get_home_symlinks(
     host: HostStateDarwin, sandbox_home: Path
 ) -> list[tuple[Path, Path]]:
@@ -367,6 +371,7 @@ def _get_profile_lines(
     lines += seatbelt.ancestor_metadata(
         _get_traversal_ancestors(host, session, git, store_targets)
     )
+    lines += seatbelt.git_discovery_metadata(_get_git_discovery_dirs(host))
 
     nested_ro_dirs, nested_ro_files = _get_nested_ro_paths(host, git_dir)
     lines += seatbelt.nested_ro_protection(nested_ro_dirs, nested_ro_files)

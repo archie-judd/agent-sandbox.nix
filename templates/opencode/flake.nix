@@ -18,6 +18,8 @@
         let
           pkgs = import nixpkgs { system = system; };
           sbx = agent-sandbox.lib.${system};
+          # On macOS, opencode's TUI cannot reach its own server inside the
+          # sandbox. See the OpenCode entry under "Agent notes" in the README.
           opencode-sandboxed = sbx.mkSandbox {
             pkg = pkgs.opencode;
             binName = "opencode";
