@@ -311,7 +311,6 @@ For a worked example, see [`shells/opencode-ollama.shell.nix`](shells/opencode-o
 
 On macOS, a service started inside the sandbox also needs its port listed here, because `sandbox-exec` shares localhost with the host and cannot tell the two apart. See [Linux vs macOS](#linux-vs-macos).
 
-> **Warning:** Do not allow a port on which an unsandboxed agent, or any other process that runs commands for its clients, may listen. A sandboxed client that connects to that process gets the process's permissions. On macOS this includes the case where the sandbox expects to reach its own server on the port, but a host process took the port first.
 
 ### Published ports
 
