@@ -633,6 +633,22 @@ def get_grantable_repo_root(host: HostState, git: GitState | None) -> Path | Non
     return git.work_tree_root
 
 
+def get_unexposed_masks(host: HostState) -> list[MaskedPath]:
+    git, _ = get_usable_git_state(host)
+    repo_root = get_grantable_repo_root(host, git)
+    roots = [host.workspace_dir]
+    roots += [d.expanded_path for d in host.declared if isinstance(d, DeclaredDir)]
+    if repo_root is not None:
+        roots.append(repo_root)
+    files = [d.expanded_path for d in host.declared if not isinstance(d, DeclaredDir)]
+    return [
+        mask
+        for mask in host.masked
+        if mask.expanded_path not in files
+        and not any(mask.expanded_path.is_relative_to(r) for r in roots)
+    ]
+
+
 def read_host_state_linux(spec: SandboxBuildSpecLinux) -> HostStateLinux:
     if _path_is_file(SYSTEMD_RESOLV_CONF):
         systemd_resolv_conf = SYSTEMD_RESOLV_CONF

@@ -23,6 +23,7 @@ from launcher.lib.host_state import (
     _get_declared_paths,
     _get_inner_symlinks,
     _get_masked_paths,
+    get_unexposed_masks,
 )
 from launcher.lib.launch_checks import get_launch_refusals
 from launcher.lib.launch_config.darwin import seatbelt
@@ -92,10 +93,22 @@ def test_a_relative_mask_is_refused() -> None:
     )
 
 
-def test_a_mask_outside_every_exposed_path_is_refused() -> None:
-    assert _refusals(_mask(HOME / ".ssh", "dir")) == (
-        f"{HOME / '.ssh'}: declared as maskedDir but the sandbox does not expose "
-        "it, so there is nothing to mask",
+def test_a_mask_outside_every_exposed_path_launches() -> None:
+    assert _refusals(_mask(HOME / ".ssh", "dir")) == ()
+
+
+def test_a_mask_outside_every_exposed_path_is_unexposed() -> None:
+    inside = _mask(WORKSPACE / ".env")
+    outside = _mask(HOME / ".ssh", "dir")
+    host = make_host_darwin(masked=(inside, outside))
+
+    assert get_unexposed_masks(host) == [outside]
+
+
+def test_a_masked_dir_containing_the_workspace_is_refused() -> None:
+    assert _refusals(_mask(HOME, "dir")) == (
+        f"{HOME}: declared as maskedDir but it contains {WORKSPACE}, which the "
+        "sandbox binds separately. Overlapping masks are not supported",
     )
 
 

@@ -4,6 +4,7 @@ captures stdout."""
 import os
 import sys
 from contextlib import ExitStack
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Mapping, assert_never
@@ -14,10 +15,18 @@ from launcher.lib.build_spec import (
     SandboxBuildSpecLinux,
     load_build_spec,
 )
-from launcher.lib.constants import ERROR_PREFIX, INFO_PREFIX, LAUNCH_LOG, SECRETS_FD
+from launcher.lib.constants import (
+    ERROR_PREFIX,
+    INFO_PREFIX,
+    LAUNCH_LOG,
+    SECRETS_FD,
+    WARN_PREFIX,
+)
 from launcher.lib.credentials import read_secrets
 from launcher.lib.host_state import (
     HostState,
+    MaskedPath,
+    get_unexposed_masks,
     read_host_state_darwin,
     read_host_state_linux,
 )
@@ -74,6 +83,20 @@ def _print_launch_summary(
     print(f"{INFO_PREFIX} session: {session_dir}", file=sys.stderr)
 
 
+def _get_unexposed_mask_warnings(masks: list[MaskedPath]) -> tuple[str, ...]:
+    warnings: list[str] = []
+    for mask in masks:
+        label = "maskedDir" if mask.kind == "dir" else "maskedFile"
+        suffix = ""
+        if mask.unexpanded_path != str(mask.expanded_path):
+            suffix = f' (declared as "{mask.unexpanded_path}")'
+        warnings.append(
+            f"{WARN_PREFIX} {mask.expanded_path}: declared as {label} but the "
+            f"sandbox does not expose it, so the mask is skipped{suffix}"
+        )
+    return tuple(warnings)
+
+
 def _print_warnings(warnings: tuple[str, ...]) -> None:
     for warning in warnings:
         print(warning, file=sys.stderr)
@@ -84,6 +107,8 @@ def _prepare_launch_linux(
 ) -> Path:
     host = read_host_state_linux(spec)
     _refuse_launch(session_dir, get_launch_refusals(spec, host))
+    unexposed = get_unexposed_masks(host)
+    host = replace(host, masked=tuple(m for m in host.masked if m not in unexposed))
 
     with ExitStack() as stack:
         proxy = create_proxy_state(spec, session_dir, secrets)
@@ -110,9 +135,10 @@ def _prepare_launch_linux(
         # pid just written to the session directory.
         stack.pop_all()
 
-    write_launch_outcome(session_dir / LAUNCH_LOG, host, session, config.warnings)
+    warnings = _get_unexposed_mask_warnings(unexposed) + config.warnings
+    write_launch_outcome(session_dir / LAUNCH_LOG, host, session, warnings)
     _print_launch_summary(spec, host, session_dir)
-    _print_warnings(config.warnings)
+    _print_warnings(warnings)
     return session_dir
 
 
@@ -121,6 +147,8 @@ def _prepare_launch_darwin(
 ) -> Path:
     host = read_host_state_darwin(spec)
     _refuse_launch(session_dir, get_launch_refusals(spec, host))
+    unexposed = get_unexposed_masks(host)
+    host = replace(host, masked=tuple(m for m in host.masked if m not in unexposed))
 
     with ExitStack() as stack:
         sandbox_home = create_darwin_sandbox_home(session_dir)
@@ -145,9 +173,10 @@ def _prepare_launch_darwin(
         write_launch_config_darwin(config, session)
         stack.pop_all()
 
-    write_launch_outcome(session_dir / LAUNCH_LOG, host, session, config.warnings)
+    warnings = _get_unexposed_mask_warnings(unexposed) + config.warnings
+    write_launch_outcome(session_dir / LAUNCH_LOG, host, session, warnings)
     _print_launch_summary(spec, host, session_dir)
-    _print_warnings(config.warnings)
+    _print_warnings(warnings)
     return session_dir
 
 
