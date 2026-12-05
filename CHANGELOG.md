@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.0.4](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.0.3...v6.0.4) (2026-12-05)
+
+
+### Bug Fixes
+
+* **opencode:** allow git stat on macos ([#245](https://github.com/archie-judd/agent-sandbox.nix/issues/245)) ([872a372](https://github.com/archie-judd/agent-sandbox.nix/commit/872a3723e873cc5163aaa19e8d12b5909425d353))
+
 ## [6.0.3](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.0.2...v6.0.3) (2026-11-30)
 
 
