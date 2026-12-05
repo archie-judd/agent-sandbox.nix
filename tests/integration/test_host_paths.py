@@ -90,6 +90,27 @@ def test_a_deep_workspace_is_reachable_through_stat_only_ancestors(
     }
 
 
+def test_git_discovery_can_stat_dot_git_above_the_workspace(
+    deep_sandbox: Path, launch: Launch, fake_home: Path, sessions_root: Path
+) -> None:
+    root = fake_home / ".tmp-test-deep-cwd"
+    workspace = root / "a" / "b"
+    workspace.mkdir(parents=True)
+    (sessions_root / ".git").mkdir()
+    walked = [workspace.parent, root, fake_home, fake_home.parent, Path("/")]
+    checks: list[tuple[PathOp, Path]] = [
+        *[("stat", directory / ".git") for directory in walked],
+        ("stat", sessions_root / ".git"),
+    ]
+
+    outcomes = probe_paths(launch, deep_sandbox, checks, cwd=workspace)
+
+    assert outcomes == {
+        **{check: "ENOENT" for check in checks},
+        ("stat", sessions_root / ".git"): "EPERM",
+    }
+
+
 def test_a_deep_rw_dir_and_rw_file_work_through_the_sandbox_home(
     deep_sandbox: Path, launch: Launch, fake_home: Path
 ) -> None:

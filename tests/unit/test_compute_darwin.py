@@ -103,6 +103,29 @@ def test_ancestors_between_home_and_workspace_are_stat_only() -> None:
         )
 
 
+def test_git_discovery_is_stat_only_on_the_workspace_ancestors() -> None:
+    store_target = Path("/nix/store/aaa-foo/share/thing")
+    host = make_host_darwin(
+        workspace_dir=Path("/home/someone/a/b/project"),
+        declared=(_declared_dir(Path("/home/someone/.cache/uv"), "ro", store_target),),
+    )
+
+    config = compute_launch_config(make_spec_darwin(), host, make_session_darwin())
+    lines = list(config.seatbelt_profile_lines)
+
+    assert f'(allow file-read* (subpath "{store_target}"))' in lines
+    assert [line for line in lines if '.git"' in line] == [
+        f'(allow file-read-metadata (literal "{directory}"))'
+        for directory in (
+            "/home/someone/a/b/.git",
+            "/home/someone/a/.git",
+            "/home/someone/.git",
+            "/home/.git",
+            "/.git",
+        )
+    ]
+
+
 def test_nothing_under_usr_bin_is_executable_but_env() -> None:
     exec_lines = [line for line in _profile() if line.startswith("(allow process-exec")]
 

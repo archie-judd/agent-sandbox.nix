@@ -115,6 +115,7 @@ Most agents need nothing beyond their template. This table details agent-specifi
 | --- | --- |
 | Claude Code | Set `CLAUDE_CONFIG_DIR` to the `rwDir` that holds Claude's state, rather than declaring `~/.claude.json` as an `rwFile`. See the note below the table. |
 | Codex | Codex sandboxes itself, and the two sandboxes cannot nest. Run `codex-sandboxed -s danger-full-access` and let this sandbox do the work. Without it, every command fails with `Failed to create unified exec process: Operation not permitted`. |
+| OpenCode | On macOS, the server and the TUI must run as separate sandboxed processes on a pinned port. See the note below the table. |
 
 <details>
 <summary><strong>Why set <code>CLAUDE_CONFIG_DIR</code> and not add <code>~/.claude.json</code> as a <code>rwFile</code>?</strong></summary>
@@ -125,6 +126,33 @@ Set `CLAUDE_CONFIG_DIR` to `$HOME/.claude`, so that Claude writes `~/.claude.jso
 <br>
 
 > **Note:** If you also run Claude outside the sandbox, set `CLAUDE_CONFIG_DIR=$HOME/.claude` globally too. Otherwise the two use different config locations and diverge.
+
+</details>
+
+<details>
+<summary><strong>OpenCode on macOS: run the server and the TUI separately</strong></summary>
+<br>
+
+OpenCode's TUI talks to its server over localhost. On macOS the sandbox shares localhost with the host (see [Linux vs macOS](#linux-vs-macos)), so the server's random port cannot be granted, and OpenCode exits with `Standalone server exited before reporting readiness`.
+
+Pin a port instead, grant it in both directions, and pass a password through:
+
+```nix
+publishedPorts = [ 49376 ];
+allowedHostPorts = [ 49376 ];
+env.OPENCODE_PASSWORD = "$OPENCODE_PASSWORD";
+```
+
+Then start the server and the TUI in separate terminals, with the same `OPENCODE_PASSWORD`:
+
+```bash
+opencode-sandboxed serve --port 49376
+opencode-sandboxed --server http://127.0.0.1:49376
+```
+
+- The agent's tools run in the server, so start the server from the project directory.
+- If the server reports that the port is in use, do not start the TUI. Another process holds the port, and the TUI would connect to it.
+- Do not use OpenCode's service mode or its port, 49374. An unsandboxed `opencode` may already be listening there, and the agent's tools would then run outside the sandbox.
 
 </details>
 
@@ -282,6 +310,7 @@ Set `allowedHostPorts = null;` to allow all host-local TCP ports.
 For a worked example, see [`shells/opencode-ollama.shell.nix`](shells/opencode-ollama.shell.nix), where the agent has no internet access at all and reaches only Ollama running on the host.
 
 On macOS, a service started inside the sandbox also needs its port listed here, because `sandbox-exec` shares localhost with the host and cannot tell the two apart. See [Linux vs macOS](#linux-vs-macos).
+
 
 ### Published ports
 

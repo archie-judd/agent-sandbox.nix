@@ -251,6 +251,15 @@ def ancestor_metadata(ancestors: Sequence[Path]) -> list[str]:
     ]
 
 
+def git_discovery_metadata(dirs: Sequence[Path]) -> list[str]:
+    if not dirs:
+        return []
+    return ["", ";; Git repository discovery, stat only"] + [
+        f'(allow file-read-metadata (literal "{directory / ".git"}"))'
+        for directory in dirs
+    ]
+
+
 def sandbox_home(home: Path) -> list[str]:
     # Exec too: copilot stores spawn helper binaries in its home.
     return [
