@@ -171,12 +171,6 @@ def _get_mask_refusals(
                 f"{host.git.common_dir}, which cannot be masked{suffix}"
             )
             continue
-        if path not in files and not any(path.is_relative_to(r) for r in roots):
-            refusals.append(
-                f"{prefix} the sandbox does not expose it, so there is nothing "
-                f"to mask{suffix}"
-            )
-            continue
         if mask.kind == "dir":
             inside = [host.workspace_dir] + [d.expanded_path for d in host.declared]
             if host.git is not None:
