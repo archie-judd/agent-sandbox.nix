@@ -4,7 +4,7 @@ let
   };
   agent-sandbox =
     import
-      (fetchTarball "https://github.com/archie-judd/agent-sandbox.nix/archive/refs/tags/v6.0.4.tar.gz") # x-release-please-version
+      (fetchTarball "https://github.com/archie-judd/agent-sandbox.nix/archive/refs/tags/v6.0.5.tar.gz") # x-release-please-version
       {
         pkgs = pkgs;
       };

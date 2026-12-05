@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.0.5](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.0.4...v6.0.5) (2026-12-05)
+
+
+### Bug Fixes
+
+* warn and skip missing masked paths ([#247](https://github.com/archie-judd/agent-sandbox.nix/issues/247)) ([52c3334](https://github.com/archie-judd/agent-sandbox.nix/commit/52c333406c6adddb8075a11ff9eec194692cd8a8))
+
 ## [6.0.4](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.0.3...v6.0.4) (2026-12-05)
 
 
