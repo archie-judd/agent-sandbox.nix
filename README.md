@@ -311,7 +311,6 @@ For a worked example, see [`shells/opencode-ollama.shell.nix`](shells/opencode-o
 
 On macOS, a service started inside the sandbox also needs its port listed here, because `sandbox-exec` shares localhost with the host and cannot tell the two apart. See [Linux vs macOS](#linux-vs-macos).
 
-
 ### Published ports
 
 Sometimes something outside the sandbox must call INTO it. For example, an integration-test suite that hosts a callback server needs this, and so does a dev server you want to open in the host browser. Declare the ports with `publishedPorts`:
@@ -406,6 +405,7 @@ injectedCredentials = {
 - The key is the env var the sandbox sees. It holds `placeholder`. Clients like `gh` refuse to send requests without a token, so the placeholder must be one they accept. Claude Code's needs the `sk-ant-oat01-` prefix.
 - `secret` is a shell expression evaluated at launch. See [Declaring credentials](#declaring-credentials).
 - `scheme` sets the header: `bearer` sends `Authorization: Bearer <token>`, `basic` sends `Authorization: Basic` with `username`, and `header` sends the raw token in the header you name. `aws-sigv4` re-signs AWS requests instead, see [AWS](#aws-aws-sigv4).
+- A host can take a list of schemes, and the proxy sets each header. Use this when a client sends the token in different headers to the same host, as Pi does with OpenRouter: `"openrouter.ai" = [ { scheme = "bearer"; } { scheme = "header"; header = "x-api-key"; } ];`. The list must not include `aws-sigv4` or set the same header twice.
 - Hosts match exactly, not by subdomain. A `*` label matches any one label, so `"s3.*.amazonaws.com"` covers every region but not `my-bucket.s3.eu-west-2.amazonaws.com`. A `*` sends the credential to every host it matches, so keep it to labels you trust, such as an AWS region. Each host must be allowed by `allowedDomains`, and no two hosts may match the same host, across all credentials.
 - The proxy overwrites the header on every request to a listed host, whatever the client sent.
 

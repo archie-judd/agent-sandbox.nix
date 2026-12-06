@@ -153,11 +153,14 @@ let
     proxy = proxy;
     injected_credentials = builtins.mapAttrs (name: credential: {
       placeholder = credential.placeholder;
-      hosts = builtins.mapAttrs (host: entry: {
-        scheme = entry.scheme;
-        username = entry.username or null;
-        header = entry.header or null;
-      }) credential.hosts;
+      hosts = builtins.mapAttrs (
+        host: entries:
+        map (entry: {
+          scheme = entry.scheme;
+          username = entry.username or null;
+          header = entry.header or null;
+        }) (pkgs.lib.toList entries)
+      ) credential.hosts;
     }) injectedCredentials;
     dependencies = dependencies;
   }

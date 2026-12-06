@@ -87,7 +87,8 @@ def write_launch_request(
         f"  {name} -> "
         + ", ".join(
             _get_credential_host_label(host, entry)
-            for host, entry in credential.hosts.items()
+            for host, entries in credential.hosts.items()
+            for entry in entries
         )
         for name, credential in spec.injected_credentials.items()
     ]

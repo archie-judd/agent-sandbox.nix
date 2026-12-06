@@ -47,13 +47,13 @@ class CredentialHostSpec:
 @dataclass(frozen=True, kw_only=True)
 class InjectedCredentialSpec:
     placeholder: str
-    hosts: Mapping[str, CredentialHostSpec]
+    hosts: Mapping[str, tuple[CredentialHostSpec, ...]]
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> Self:
         hosts = {
-            host: CredentialHostSpec.from_dict(entry)
-            for host, entry in data["hosts"].items()
+            host: tuple(CredentialHostSpec.from_dict(entry) for entry in entries)
+            for host, entries in data["hosts"].items()
         }
         return cls(placeholder=data["placeholder"], hosts=hosts)
 

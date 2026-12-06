@@ -100,7 +100,7 @@ def test_the_proxy_receives_the_credentials_on_stdin(tmp_path: Path) -> None:
     injected = {
         "GH_TOKEN": InjectedCredentialSpec(
             placeholder="dummy",
-            hosts={"api.github.com": CredentialHostSpec(scheme="bearer", username=None, header=None)},
+            hosts={"api.github.com": (CredentialHostSpec(scheme="bearer", username=None, header=None),)},
         ),
     }
     spec = dataclasses.replace(make_spec_linux(), proxy=proxy, injected_credentials=injected)
@@ -110,7 +110,7 @@ def test_the_proxy_receives_the_credentials_on_stdin(tmp_path: Path) -> None:
 
     assert state is not None and state.port == 1234
     received = json.loads((tmp_path / f"{CA_CERT}.stdin").read_text())
-    assert received == {"api.github.com": {"header": "Authorization", "value": "Bearer real"}}
+    assert received == {"api.github.com": [{"header": "Authorization", "value": "Bearer real"}]}
 
 
 _PROXY = ProxySpec(

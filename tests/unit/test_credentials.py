@@ -21,25 +21,25 @@ def test_each_scheme_builds_its_header() -> None:
         "GH_TOKEN": InjectedCredentialSpec(
             placeholder="dummy",
             hosts={
-                "api.github.com": CredentialHostSpec(scheme="bearer", username=None, header=None),
-                "github.com": CredentialHostSpec(
-                    scheme="basic", username="x-access-token", header=None
+                "api.github.com": (CredentialHostSpec(scheme="bearer", username=None, header=None),),
+                "github.com": (
+                    CredentialHostSpec(scheme="basic", username="x-access-token", header=None),
                 ),
             },
         ),
         "GITLAB_TOKEN": InjectedCredentialSpec(
             placeholder="dummy",
             hosts={
-                "gitlab.test": CredentialHostSpec(
-                    scheme="header", username=None, header="PRIVATE-TOKEN"
+                "gitlab.test": (
+                    CredentialHostSpec(scheme="header", username=None, header="PRIVATE-TOKEN"),
                 ),
             },
         ),
         "AWS_SECRET_ACCESS_KEY": InjectedCredentialSpec(
             placeholder="dummy",
             hosts={
-                "s3.eu-west-2.amazonaws.com": CredentialHostSpec(
-                    scheme="aws-sigv4", username=None, header=None
+                "s3.eu-west-2.amazonaws.com": (
+                    CredentialHostSpec(scheme="aws-sigv4", username=None, header=None),
                 ),
             },
         ),
@@ -50,10 +50,10 @@ def test_each_scheme_builds_its_header() -> None:
     )
 
     assert credentials == {
-        "api.github.com": {"header": "Authorization", "value": "Bearer real"},
-        "github.com": {"header": "Authorization", "value": "Basic eC1hY2Nlc3MtdG9rZW46cmVhbA=="},
-        "gitlab.test": {"header": "PRIVATE-TOKEN", "value": "glpat"},
-        "s3.eu-west-2.amazonaws.com": {"scheme": "aws-sigv4", "header": "", "value": "aws"},
+        "api.github.com": [{"header": "Authorization", "value": "Bearer real"}],
+        "github.com": [{"header": "Authorization", "value": "Basic eC1hY2Nlc3MtdG9rZW46cmVhbA=="}],
+        "gitlab.test": [{"header": "PRIVATE-TOKEN", "value": "glpat"}],
+        "s3.eu-west-2.amazonaws.com": [{"scheme": "aws-sigv4", "header": "", "value": "aws"}],
     }
 
 
@@ -61,7 +61,7 @@ def test_a_missing_secret_is_refused() -> None:
     injected = {
         "GH_TOKEN": InjectedCredentialSpec(
             placeholder="dummy",
-            hosts={"api.github.com": CredentialHostSpec(scheme="bearer", username=None, header=None)},
+            hosts={"api.github.com": (CredentialHostSpec(scheme="bearer", username=None, header=None),)},
         ),
     }
 
