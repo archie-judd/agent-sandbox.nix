@@ -6,7 +6,7 @@ import pytest
 from harness.nix_eval import nix_eval
 
 
-def _credential(**hosts: dict[str, str]) -> dict[str, Any]:
+def _credential(**hosts: Any) -> dict[str, Any]:
     return {"secret": "$SECRET", "placeholder": "dummy", "hosts": hosts}
 
 
@@ -40,23 +40,67 @@ def test_accepted_credentials_reach_the_spec_without_the_secret() -> None:
         "GH_TOKEN": {
             "placeholder": "dummy",
             "hosts": {
-                "api.github.com": {"scheme": "bearer", "username": None, "header": None},
-                "github.com": {"scheme": "basic", "username": "x-access-token", "header": None},
+                "api.github.com": [{"scheme": "bearer", "username": None, "header": None}],
+                "github.com": [{"scheme": "basic", "username": "x-access-token", "header": None}],
             },
         },
         "GITLAB_TOKEN": {
             "placeholder": "dummy",
             "hosts": {
-                "gitlab.test": {"scheme": "header", "username": None, "header": "PRIVATE-TOKEN"},
+                "gitlab.test": [{"scheme": "header", "username": None, "header": "PRIVATE-TOKEN"}],
             },
         },
         "AWS_SECRET_ACCESS_KEY": {
             "placeholder": "dummy",
             "hosts": {
-                "s3.eu-west-2.amazonaws.com": {"scheme": "aws-sigv4", "username": None, "header": None},
+                "s3.eu-west-2.amazonaws.com": [{"scheme": "aws-sigv4", "username": None, "header": None}],
             },
         },
     }
+
+
+def test_a_host_takes_a_list_of_schemes() -> None:
+    result = nix_eval(
+        allowed_domains=["openrouter.test"],
+        injected_credentials={
+            "TOKEN": _credential(
+                **{
+                    "openrouter.test": [
+                        {"scheme": "bearer"},
+                        {"scheme": "header", "header": "x-api-key"},
+                    ]
+                }
+            )
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["injected_credentials"]["TOKEN"]["hosts"] == {
+        "openrouter.test": [
+            {"scheme": "bearer", "username": None, "header": None},
+            {"scheme": "header", "username": None, "header": "x-api-key"},
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        pytest.param(
+            [{"scheme": "aws-sigv4"}, {"scheme": "header", "header": "x-api-key"}], id="aws-sigv4 with another"
+        ),
+        pytest.param([{"scheme": "bearer"}, {"scheme": "basic", "username": "x"}], id="bearer and basic"),
+        pytest.param([{"scheme": "bearer"}, {"scheme": "header", "header": "Authorization"}], id="same header"),
+    ],
+)
+def test_a_list_of_schemes_that_clash_is_rejected(entries: list[dict[str, str]]) -> None:
+    result = nix_eval(
+        allowed_domains=["example.test"],
+        injected_credentials={"TOKEN": _credential(**{"example.test": entries})},
+    )
+
+    assert result.returncode != 0
+    assert 'must not include aws-sigv4 or set the same header twice. Invalid: ["example.test"]' in result.stderr
 
 
 def test_wildcard_domain_allows_any_host() -> None:
@@ -94,6 +138,8 @@ def test_a_name_that_is_not_an_env_var_is_rejected() -> None:
         pytest.param({"secret": "$SECRET", "hosts": {"example.test": {"scheme": "bearer"}}}, id="no placeholder"),
         pytest.param(_credential(**{"example.test": {"scheme": "bearer"}}) | {"placeholder": ""}, id="empty placeholder"),
         pytest.param(_credential(), id="no hosts"),
+        pytest.param(_credential(**{"example.test": []}), id="empty scheme list"),
+        pytest.param(_credential(**{"example.test": [{"scheme": "digest"}]}), id="unknown scheme in list"),
         pytest.param(_credential(**{"example.test": {"scheme": "digest"}}), id="unknown scheme"),
         pytest.param(_credential(**{"example.test": {"scheme": "basic"}}), id="basic without username"),
         pytest.param(_credential(**{"example.test": {"scheme": "header"}}), id="header without header"),

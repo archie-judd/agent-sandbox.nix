@@ -1,4 +1,4 @@
-{ httpbinPort ? "18918", pkgs ? import ../../pinned-nixpkgs.nix { } }:
+{ httpbinPort ? "18918", hostEntry ? { scheme = "bearer"; }, pkgs ? import ../../pinned-nixpkgs.nix { } }:
 let
   sandbox = import ../../../default.nix { pkgs = pkgs; };
 in
@@ -18,7 +18,7 @@ sandbox.mkSandbox {
       secret = "$SANDBOX_TEST_SECRET";
       placeholder = "placeholder-value";
       hosts = {
-        "httpbin.test" = { scheme = "bearer"; };
+        "httpbin.test" = hostEntry;
       };
     };
   };

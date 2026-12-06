@@ -47,8 +47,8 @@ def test_the_request_records_injected_credentials_without_their_placeholders(
             "TEST_TOKEN": InjectedCredentialSpec(
                 placeholder="test-placeholder",
                 hosts={
-                    "a.test": CredentialHostSpec(scheme="bearer", username=None, header=None),
-                    "b.test": CredentialHostSpec(scheme="header", username=None, header="X-Test"),
+                    "a.test": (CredentialHostSpec(scheme="bearer", username=None, header=None),),
+                    "b.test": (CredentialHostSpec(scheme="header", username=None, header="X-Test"),),
                 },
             )
         }

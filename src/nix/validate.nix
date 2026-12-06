@@ -173,6 +173,28 @@ let
         && builtins.all (field: builtins.isString entry.${field} && entry.${field} != "") (
           builtins.attrNames entry
         );
+      validHostValue =
+        value:
+        (builtins.isAttrs value && validHostEntry value)
+        || (builtins.isList value && value != [ ] && builtins.all validHostEntry value);
+      headerOf =
+        entry:
+        if entry.scheme == "header" then
+          lower entry.header
+        else if entry.scheme == "aws-sigv4" then
+          "aws-sigv4"
+        else
+          "authorization";
+      validHostList =
+        entries:
+        let
+          headers = map headerOf entries;
+        in
+        builtins.length entries == 1
+        || (
+          !(builtins.elem "aws-sigv4" headers)
+          && builtins.length (pkgs.lib.unique headers) == builtins.length headers
+        );
       validEntry =
         entry:
         builtins.isAttrs entry
@@ -187,10 +209,16 @@ let
         && entry.placeholder != ""
         && builtins.isAttrs entry.hosts
         && entry.hosts != { }
-        && builtins.all validHostEntry (builtins.attrValues entry.hosts);
+        && builtins.all validHostValue (builtins.attrValues entry.hosts);
       names = builtins.attrNames injectedCredentials;
       invalidNames = builtins.filter (name: builtins.match "[A-Za-z_][A-Za-z0-9_]*" name == null) names;
       invalidEntries = builtins.filter (name: !(validEntry injectedCredentials.${name})) names;
+      invalidHostLists = builtins.concatMap (
+        name:
+        builtins.filter (
+          host: !(validHostList (pkgs.lib.toList injectedCredentials.${name}.hosts.${host}))
+        ) (builtins.attrNames injectedCredentials.${name}.hosts)
+      ) names;
       envClashes = builtins.filter (name: builtins.hasAttr name env) names;
       hosts = builtins.concatMap (
         name: map lower (builtins.attrNames injectedCredentials.${name}.hosts)
@@ -227,7 +255,9 @@ let
     else if invalidNames != [ ] then
       builtins.throw "${errorPrefix} injectedCredentials names must be env var names. Invalid: ${builtins.toJSON invalidNames}"
     else if invalidEntries != [ ] then
-      builtins.throw "${errorPrefix} injectedCredentials entries must be { secret = <string>; placeholder = <string>; hosts = { \"<host>\" = { scheme = \"bearer\"; } | { scheme = \"basic\"; username = <string>; } | { scheme = \"header\"; header = <string>; } | { scheme = \"aws-sigv4\"; }; }; }. Invalid: ${builtins.toJSON invalidEntries}"
+      builtins.throw "${errorPrefix} injectedCredentials entries must be { secret = <string>; placeholder = <string>; hosts = { \"<host>\" = { scheme = \"bearer\"; } | { scheme = \"basic\"; username = <string>; } | { scheme = \"header\"; header = <string>; } | { scheme = \"aws-sigv4\"; } | [ <entry> ... ]; }; }. Invalid: ${builtins.toJSON invalidEntries}"
+    else if invalidHostLists != [ ] then
+      builtins.throw "${errorPrefix} injectedCredentials hosts with several schemes must not include aws-sigv4 or set the same header twice. Invalid: ${builtins.toJSON invalidHostLists}"
     else if envClashes != [ ] then
       builtins.throw "${errorPrefix} injectedCredentials names must not also be set in env. Both: ${builtins.toJSON envClashes}"
     else if invalidWildcards != [ ] then

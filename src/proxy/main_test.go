@@ -1296,12 +1296,12 @@ func TestLogBlocked(t *testing.T) {
 }
 
 func TestReadCredentials(t *testing.T) {
-	got, err := readCredentials(strings.NewReader(`{"API.Example.com.": {"header": "Authorization", "value": "Bearer real"}}`))
+	got, err := readCredentials(strings.NewReader(`{"API.Example.com.": [{"header": "Authorization", "value": "Bearer real"}]}`))
 	if err != nil {
 		t.Fatalf("readCredentials: %v", err)
 	}
 	want := Credential{Header: "Authorization", Value: "Bearer real"}
-	if len(got) != 1 || got["api.example.com"] != want {
+	if len(got) != 1 || len(got["api.example.com"]) != 1 || got["api.example.com"][0] != want {
 		t.Errorf("readCredentials = %v, want api.example.com mapped to %v", got, want)
 	}
 
@@ -1314,8 +1314,8 @@ func TestReadCredentials(t *testing.T) {
 
 func TestLookupCredentialMatchesWildcardLabels(t *testing.T) {
 	credentials := Credentials{
-		"api.example.com":    {Value: "exact"},
-		"s3.*.amazonaws.com": {Value: "wildcard"},
+		"api.example.com":    {{Value: "exact"}},
+		"s3.*.amazonaws.com": {{Value: "wildcard"}},
 	}
 	cases := []struct {
 		host string
@@ -1332,8 +1332,12 @@ func TestLookupCredentialMatchesWildcardLabels(t *testing.T) {
 	}
 	for _, c := range cases {
 		got, _ := lookupCredential(credentials, c.host)
-		if got.Value != c.want {
-			t.Errorf("lookupCredential(%q) = %q, want %q", c.host, got.Value, c.want)
+		value := ""
+		if len(got) == 1 {
+			value = got[0].Value
+		}
+		if value != c.want {
+			t.Errorf("lookupCredential(%q) = %v, want %q", c.host, got, c.want)
 		}
 	}
 }
@@ -1389,8 +1393,8 @@ func TestHandleMITMInjectsCredentials(t *testing.T) {
 			policy := Config{"example.com": wildcardPolicy["example.com"], "example.amazonaws.com": wildcardPolicy["example.com"]}
 			redirects := Redirects{"example.com": upstream.Addr().String(), "example.amazonaws.com": upstream.Addr().String()}
 			credentials := Credentials{
-				"example.com":           {Header: "Authorization", Value: "Bearer real"},
-				"example.amazonaws.com": {Scheme: "aws-sigv4", Value: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"},
+				"example.com":           {{Header: "Authorization", Value: "Bearer real"}},
+				"example.amazonaws.com": {{Scheme: "aws-sigv4", Value: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"}},
 			}
 			stderr := captureStderr(t)
 			go func() {

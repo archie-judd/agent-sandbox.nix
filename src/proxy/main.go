@@ -53,7 +53,7 @@ type Credential struct {
 	Value  string `json:"value"`
 }
 
-type Credentials map[string]Credential
+type Credentials map[string][]Credential
 
 // lowerASCII folds only ASCII, where strings.ToLower folds Unicode: under a
 // Unicode fold U+212A KELVIN SIGN lowercases to "k" and U+0130 to "i", so a
@@ -388,7 +388,7 @@ func readCredentials(r io.Reader) (Credentials, error) {
 
 // lookupCredential matches the host exactly, or against a pattern whose "*"
 // labels each stand for one label. Validation rejects patterns that overlap.
-func lookupCredential(credentials Credentials, host string) (Credential, bool) {
+func lookupCredential(credentials Credentials, host string) ([]Credential, bool) {
 	host = normaliseHost(host)
 	if credential, ok := credentials[host]; ok {
 		return credential, true
@@ -413,7 +413,7 @@ func lookupCredential(credentials Credentials, host string) (Credential, bool) {
 			return credential, true
 		}
 	}
-	return Credential{}, false
+	return nil, false
 }
 
 // lookupRedirect matches like lookupPolicy, so a subdomain that passes the
@@ -1053,7 +1053,8 @@ func handleMITM(clientConn net.Conn, host, hostPort string, cfg Config, ca *cert
 			return
 		}
 		logAllowed(req, host)
-		if credential, ok := lookupCredential(credentials, host); ok {
+		hostCredentials, _ := lookupCredential(credentials, host)
+		for _, credential := range hostCredentials {
 			if credential.Scheme == "aws-sigv4" {
 				if err := resignSigV4(req, credential.Value); err != nil {
 					fmt.Fprintf(os.Stderr, "%s cannot re-sign request to %s: %v\n", time.Now().Format(time.RFC3339), host, err)
