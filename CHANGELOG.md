@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.1.0](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.0.5...v6.1.0) (2026-12-06)
+
+
+### Features
+
+* allow multiple schemes for injected credentials ([#249](https://github.com/archie-judd/agent-sandbox.nix/issues/249)) ([292cd3e](https://github.com/archie-judd/agent-sandbox.nix/commit/292cd3e301f501aeca61b53a4f4cfd86aa5b5a7d))
+
 ## [6.0.5](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.0.4...v6.0.5) (2026-12-05)
 
 
