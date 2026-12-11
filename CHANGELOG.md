@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.1.1](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.0...v6.1.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* ensure declared env values are absent from /proc/1/cmdline ([#253](https://github.com/archie-judd/agent-sandbox.nix/issues/253)) ([17e6fca](https://github.com/archie-judd/agent-sandbox.nix/commit/17e6fca752bc21f8d0b518d11c5fd1c5e14f477c))
+
 ## [6.1.0](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.0.5...v6.1.0) (2026-12-06)
 
 
