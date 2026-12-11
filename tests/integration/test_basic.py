@@ -170,6 +170,19 @@ def test_proc_1_environ_holds_no_host_env(basic_sandbox: Path, launch: Launch) -
 
 
 @pytest.mark.linux
+def test_declared_env_not_visible_in_proc_cmdline(
+    basic_sandbox: Path, launch: Launch
+) -> None:
+    result = launch(
+        basic_sandbox,
+        'tr "\\0" "\\n" < /proc/1/cmdline',
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "TEST_VAR=test-value" not in result.stdout
+
+
+@pytest.mark.linux
 def test_the_hostname_is_neutralised(basic_sandbox: Path, launch: Launch) -> None:
     result = launch(basic_sandbox, "uname -n")
 

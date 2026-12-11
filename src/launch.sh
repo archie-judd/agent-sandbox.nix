@@ -103,5 +103,14 @@ mapfile -d '' ARGV_AFTER_ENV <"$SESSION_DIR/argv-after-env"
 mapfile -d '' APPEND_ENV <"$SESSION_DIR/append-env"
 append_env
 
+{
+  for entry in "${DECLARED_ENV[@]}"; do
+    name=${entry%%=*}
+    value=${entry#*=}
+    printf 'export %s=%q\n' "$name" "$value"
+  done
+} >"$SESSION_DIR/declared-env"
+chmod 600 "$SESSION_DIR/declared-env"
+
 # Launch a subshell so we don't need to cd in the main process, which tmux uses to determine its current working directory. It would show "/" instead of the launch dir, which is confusing.
-(cd / && exec "${ARGV_BEFORE_ENV[@]}" "${DECLARED_ENV[@]}" "${ARGV_AFTER_ENV[@]}" "$@")
+(cd / && exec "${ARGV_BEFORE_ENV[@]}" "${ARGV_AFTER_ENV[@]}" "$@")

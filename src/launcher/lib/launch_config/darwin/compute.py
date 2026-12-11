@@ -10,6 +10,7 @@ from launcher.lib.build_spec import SandboxBuildSpecDarwin
 from launcher.lib.constants import (
     CA_BUNDLE,
     CA_CERT,
+    DECLARED_ENV,
     NO_PROXY_HOSTS,
     PASSWD,
     PROXY_LISTEN_HOST,
@@ -242,6 +243,7 @@ def _get_computed_env(
         f"SSL_CERT_DIR={spec.cacert_dir}",
         f"TMPDIR={session.sandbox_tmpdir}",
         f"CLAUDE_CODE_TMPDIR={session.sandbox_tmpdir}",
+        f"AGENT_SANDBOX_DECLARED_ENV={session.session_dir / DECLARED_ENV}",
         "GIT_CONFIG_COUNT=1",
         "GIT_CONFIG_KEY_0=user.useConfigOnly",
         "GIT_CONFIG_VALUE_0=true",
@@ -358,6 +360,11 @@ def _get_profile_lines(
         ca_bundle = session.session_dir / CA_BUNDLE
         ca_cert = session.session_dir / CA_CERT
     lines += seatbelt.dns_tls(session.session_dir / PASSWD, ca_bundle, ca_cert)
+    lines += [
+        "",
+        ";; Declared environment file",
+        f'(allow file-read* (literal "{session.session_dir / DECLARED_ENV}"))',
+    ]
     lines += seatbelt.KEYCHAINS
     lines += seatbelt.temp_dirs(session.sandbox_tmpdir)
     lines += seatbelt.NIX_STORE_METADATA
