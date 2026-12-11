@@ -8,6 +8,10 @@
 cd "$1" || exit 1
 shift
 
+if [ -n "${AGENT_SANDBOX_DECLARED_ENV:-}" ] && [ -f "$AGENT_SANDBOX_DECLARED_ENV" ]; then
+  source "$AGENT_SANDBOX_DECLARED_ENV"
+fi
+
 # Warns at launch when no git identity resolves; with user.useConfigOnly set,
 # `git commit` fails closed rather than fabricating one.
 if [ "${AGENT_SANDBOX_GIT_ENABLED:-}" = 1 ] && command -v git >/dev/null 2>&1; then

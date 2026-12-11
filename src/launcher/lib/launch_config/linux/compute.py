@@ -10,6 +10,7 @@ from launcher.lib.build_spec import PublishedPort, SandboxBuildSpecLinux
 from launcher.lib.constants import (
     CA_BUNDLE,
     CA_CERT,
+    DECLARED_ENV,
     NETWORK,
     NO_PROXY_HOSTS,
     PASSWD,
@@ -139,6 +140,7 @@ def _get_computed_env(
         f"PKG_CONFIG_PATH={spec.pkg_config_path}",
         f"SSL_CERT_DIR={spec.cacert_dir}",
         f"TMPDIR={SANDBOX_TMPDIR}",
+        "AGENT_SANDBOX_DECLARED_ENV=/tmp/agent-sandbox-declared-env",
         "GIT_CONFIG_COUNT=1",
         "GIT_CONFIG_KEY_0=user.useConfigOnly",
         "GIT_CONFIG_VALUE_0=true",
@@ -225,6 +227,11 @@ def _get_bwrap_args(
     args += ["--dev", "/dev"]
     args += ["--tmpfs", str(SANDBOX_TMPDIR)]
     args += ["--tmpfs", str(host.real_home)]
+    args += [
+        "--ro-bind",
+        str(session.session_dir / DECLARED_ENV),
+        "/tmp/agent-sandbox-declared-env",
+    ]
     if session.nss_db is not None:
         args += ["--bind", str(session.nss_db), str(host.real_home / ".pki" / "nssdb")]
 

@@ -28,6 +28,7 @@ LAUNCH_LOG = "launch.log"
 CLEANUP = "cleanup"
 CLEANUP_IF_EMPTY = "cleanup-if-empty"
 LAUNCH_PID = "launch.pid"
+DECLARED_ENV = "declared-env"
 
 PROXY_LISTEN_HOST = "127.0.0.1"
 # The proxy runs on the host, so it refuses every loopback address: honouring
