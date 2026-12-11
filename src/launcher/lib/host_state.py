@@ -176,6 +176,10 @@ def _expand_path(unexpanded: str, environ: dict[str, str]) -> Path:
     return Path(expanded)
 
 
+# Not imported from launch_config.shared, which imports this module.
+_NIX_STORE = Path("/nix/store")
+
+
 def _get_inner_symlinks(
     directory: Path, masked: Sequence[MaskedPath], max_depth: int | None
 ) -> tuple[ResolvedPath, ...]:
@@ -254,7 +258,18 @@ def _get_declared_paths(
         path: DeclaredPath
         match kind:
             case "dir":
-                if expanded.is_absolute():
+                # The whole store, declared as one directory, is not scanned.
+                # Inner symlinks only ever add binds for store targets, which
+                # that declaration already binds, and warnings for the rest;
+                # walking millions of store entries for that took minutes at
+                # every launch.
+                #
+                # The same holds for any directory containing the store, such
+                # as /nix or /: scanning it would walk the whole store too, and
+                # every store target is already bound. A directory inside the
+                # store is still scanned: its targets elsewhere in the store
+                # need binding.
+                if expanded.is_absolute() and not _NIX_STORE.is_relative_to(expanded):
                     inner_symlinks = _get_inner_symlinks(expanded, masked, None)
                 else:
                     inner_symlinks = ()
