@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.1.3](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.2...v6.1.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* keep declared env private and delete it at exit ([#257](https://github.com/archie-judd/agent-sandbox.nix/issues/257)) ([03e7369](https://github.com/archie-judd/agent-sandbox.nix/commit/03e7369c9742d97b44e924128ad183d588c02ab4))
+
 ## [6.1.2](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.1...v6.1.2) (2026-12-12)
 
 
