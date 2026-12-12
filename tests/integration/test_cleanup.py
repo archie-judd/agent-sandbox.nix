@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from harness.build import BuildSandbox
-from harness.launch import Launch
+from harness.launch import Launch, launch_background
 from launcher.lib.constants import PROXY_PID
 
 
@@ -49,3 +49,45 @@ def test_the_session_home_and_tmpdir_are_removed_on_exit(
     assert (tmpdir.parent.parent, tmpdir.name) == (root, "tmp")
     assert not home.exists()
     assert not tmpdir.exists()
+
+
+def _declared_env(sessions_root: Path) -> Path | None:
+    for session in sessions_root.iterdir():
+        path = session / "env" / "declared-env"
+        if path.exists():
+            return path
+    return None
+
+
+@pytest.fixture
+def workspace(tmp_path: Path) -> Path:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    return workspace
+
+
+def test_the_declared_env_file_is_private_while_the_sandbox_runs(
+    basic_sandbox: Path, fake_home: Path, sessions_root: Path, workspace: Path
+) -> None:
+    with launch_background(
+        basic_sandbox,
+        "sleep 30",
+        is_ready=lambda: _declared_env(sessions_root) is not None,
+        cwd=workspace,
+        home=fake_home,
+        sessions_root=sessions_root,
+    ):
+        declared_env = _declared_env(sessions_root)
+        assert declared_env is not None
+        assert declared_env.stat().st_mode & 0o777 == 0o600
+        assert declared_env.parent.stat().st_mode & 0o777 == 0o700
+
+
+def test_the_declared_env_file_is_removed_on_exit(
+    basic_sandbox: Path, launch: Launch, sessions_root: Path
+) -> None:
+    result = launch(basic_sandbox, "true")
+
+    assert result.returncode == 0, result.stderr
+    (session,) = sessions_root.iterdir()
+    assert not (session / "env" / "declared-env").exists()
