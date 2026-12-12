@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.1.2](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.1...v6.1.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **launcher:** don't scan a declared `/nix/store` ([#255](https://github.com/archie-judd/agent-sandbox.nix/issues/255)) ([9e6c787](https://github.com/archie-judd/agent-sandbox.nix/commit/9e6c787a4e2e6ba19ea563be8dec0b0dbcc2e1b7))
+
 ## [6.1.1](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.0...v6.1.1) (2026-12-11)
 
 
