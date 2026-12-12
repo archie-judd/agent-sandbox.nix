@@ -19,6 +19,7 @@ from launcher.lib.build_spec import (
 )
 from launcher.lib.constants import (
     CA_CERT,
+    DECLARED_ENV_DIR,
     ERROR_PREFIX,
     FIREFOX_POLICIES,
     JAVA_TRUSTSTORE,
@@ -135,7 +136,9 @@ def create_session_dir(spec: SandboxBuildSpec, now: datetime) -> Path:
             f"{ERROR_PREFIX} could not create the session directory "
             f"{session_dir}: {error}"
         ) from error
-    return Path(os.path.realpath(session_dir))
+    resolved = Path(os.path.realpath(session_dir))
+    _create_sandbox_dir(resolved, DECLARED_ENV_DIR)
+    return resolved
 
 
 def _create_sandbox_dir(session_dir: Path, name: str) -> Path:

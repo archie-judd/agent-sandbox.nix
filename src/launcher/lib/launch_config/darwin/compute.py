@@ -11,6 +11,7 @@ from launcher.lib.constants import (
     CA_BUNDLE,
     CA_CERT,
     DECLARED_ENV,
+    DECLARED_ENV_DIR,
     NO_PROXY_HOSTS,
     PASSWD,
     PROXY_LISTEN_HOST,
@@ -235,6 +236,7 @@ def _get_computed_env(
     session: SessionStateDarwin,
     git: GitState | None,
 ) -> list[str]:
+    declared_env = session.session_dir / DECLARED_ENV_DIR / DECLARED_ENV
     pairs = [
         f"HOME={session.sandbox_home}",
         f"SHELL={spec.shell}",
@@ -243,7 +245,7 @@ def _get_computed_env(
         f"SSL_CERT_DIR={spec.cacert_dir}",
         f"TMPDIR={session.sandbox_tmpdir}",
         f"CLAUDE_CODE_TMPDIR={session.sandbox_tmpdir}",
-        f"AGENT_SANDBOX_DECLARED_ENV={session.session_dir / DECLARED_ENV}",
+        f"AGENT_SANDBOX_DECLARED_ENV={declared_env}",
         "GIT_CONFIG_COUNT=1",
         "GIT_CONFIG_KEY_0=user.useConfigOnly",
         "GIT_CONFIG_VALUE_0=true",
@@ -360,10 +362,12 @@ def _get_profile_lines(
         ca_bundle = session.session_dir / CA_BUNDLE
         ca_cert = session.session_dir / CA_CERT
     lines += seatbelt.dns_tls(session.session_dir / PASSWD, ca_bundle, ca_cert)
+    declared_env = session.session_dir / DECLARED_ENV_DIR / DECLARED_ENV
     lines += [
         "",
         ";; Declared environment file",
-        f'(allow file-read* (literal "{session.session_dir / DECLARED_ENV}"))',
+        f'(allow file-read-metadata (literal "{declared_env.parent}"))',
+        f'(allow file-read* (literal "{declared_env}"))',
     ]
     lines += seatbelt.KEYCHAINS
     lines += seatbelt.temp_dirs(session.sandbox_tmpdir)
@@ -467,7 +471,11 @@ def compute_launch_config(
         append_env=append_env,
         passwd=_get_passwd(host),
         ca_bundle=ca_bundle,
-        cleanup=(session.sandbox_home, session.sandbox_tmpdir),
+        cleanup=(
+            session.sandbox_home,
+            session.sandbox_tmpdir,
+            session.session_dir / DECLARED_ENV_DIR / DECLARED_ENV,
+        ),
         cleanup_if_empty=(),
         warnings=tuple(warnings),
         seatbelt_profile_lines=tuple(

@@ -13,8 +13,9 @@ APPEND_ENV=()
 UNRESOLVED=()
 
 # The declared env values and secrets are runtime shell expressions; they
-# expand here and never touch disk. The env values never enter Python; the
-# secrets pass through it, on a separate descriptor, to reach the proxy. The
+# expand here. The env values are written below, 0600, and sourced inside the
+# sandbox, so they never appear in argv. They never enter Python; the secrets
+# pass through it, on a separate descriptor, to reach the proxy. The
 # expansion runs inside a command substitution so that `set -u` on an unset variable kills only the subshell,
 # letting every failure be collected and reported against its env attribute.
 declare_env() {
@@ -103,14 +104,16 @@ mapfile -d '' ARGV_AFTER_ENV <"$SESSION_DIR/argv-after-env"
 mapfile -d '' APPEND_ENV <"$SESSION_DIR/append-env"
 append_env
 
-{
-  for entry in "${DECLARED_ENV[@]}"; do
-    name=${entry%%=*}
-    value=${entry#*=}
-    printf 'export %s=%q\n' "$name" "$value"
-  done
-} >"$SESSION_DIR/declared-env"
-chmod 600 "$SESSION_DIR/declared-env"
+(
+  umask 077
+  {
+    for entry in "${DECLARED_ENV[@]}"; do
+      name=${entry%%=*}
+      value=${entry#*=}
+      printf 'export %s=%q\n' "$name" "$value"
+    done
+  } >"$SESSION_DIR/env/declared-env"
+)
 
 # Launch a subshell so we don't need to cd in the main process, which tmux uses to determine its current working directory. It would show "/" instead of the launch dir, which is confusing.
 (cd / && exec "${ARGV_BEFORE_ENV[@]}" "${ARGV_AFTER_ENV[@]}" "$@")

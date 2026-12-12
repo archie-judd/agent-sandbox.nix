@@ -11,6 +11,7 @@ from launcher.lib.constants import (
     CA_BUNDLE,
     CA_CERT,
     DECLARED_ENV,
+    DECLARED_ENV_DIR,
     NETWORK,
     NO_PROXY_HOSTS,
     PASSWD,
@@ -227,9 +228,10 @@ def _get_bwrap_args(
     args += ["--dev", "/dev"]
     args += ["--tmpfs", str(SANDBOX_TMPDIR)]
     args += ["--tmpfs", str(host.real_home)]
+    declared_env = session.session_dir / DECLARED_ENV_DIR / DECLARED_ENV
     args += [
         "--ro-bind",
-        str(session.session_dir / DECLARED_ENV),
+        str(declared_env),
         "/tmp/agent-sandbox-declared-env",
     ]
     if session.nss_db is not None:
@@ -377,13 +379,18 @@ def compute_launch_config(
             PASTA_GATEWAY_IP, session.proxy.port, SANDBOX_JAVA_TRUSTSTORE, None
         )
 
+    declared_env = session.session_dir / DECLARED_ENV_DIR / DECLARED_ENV
+    cleanup: tuple[Path, ...] = (declared_env,)
+    if session.nss_db is not None:
+        cleanup += (session.nss_db,)
+
     return SandboxLaunchConfigLinux(
         argv_before_env=tuple(argv_before_env),
         argv_after_env=tuple(argv_after_env),
         append_env=append_env,
         passwd=f"user:x:{host.uid}:{host.gid}:sandbox user:{host.real_home}:/bin/sh\n",
         ca_bundle=ca_bundle,
-        cleanup=() if session.nss_db is None else (session.nss_db,),
+        cleanup=cleanup,
         cleanup_if_empty=tuple(masked),
         warnings=tuple(warnings) + binds.warnings,
         bwrap_args=tuple(bwrap_args),
