@@ -104,3 +104,45 @@ def test_a_symlinked_workspace_resolves_to_its_physical_path(tmp_path: Path) -> 
     link.symlink_to(real)
 
     assert _get_workspace_dir("$PWD", {"PWD": str(link)}) == real
+
+
+@pytest.mark.parametrize("declared", ["/nix/store", "/nix", "/"])
+def test_a_directory_containing_the_whole_store_is_not_scanned(
+    monkeypatch: pytest.MonkeyPatch,
+    declared: str,
+) -> None:
+    import launcher.lib.host_state as host_state
+
+    scanned: list[Path] = []
+
+    def fake_scan(directory: Path, masked: object, max_depth: object) -> tuple[()]:
+        scanned.append(directory)
+        return ()
+
+    monkeypatch.setattr(host_state, "_get_inner_symlinks", fake_scan)
+
+    paths = host_state._get_declared_paths([declared], "ro", "dir", ())
+
+    assert scanned == []
+    assert isinstance(paths[0], host_state.DeclaredDir)
+    assert paths[0].inner_symlinks == ()
+
+
+@pytest.mark.parametrize("declared", ["/nix/store/abc-pkg", "/nix/var"])
+def test_a_directory_not_containing_the_whole_store_is_still_scanned(
+    monkeypatch: pytest.MonkeyPatch,
+    declared: str,
+) -> None:
+    import launcher.lib.host_state as host_state
+
+    scanned: list[Path] = []
+
+    def fake_scan(directory: Path, masked: object, max_depth: object) -> tuple[()]:
+        scanned.append(directory)
+        return ()
+
+    monkeypatch.setattr(host_state, "_get_inner_symlinks", fake_scan)
+
+    host_state._get_declared_paths([declared], "ro", "dir", ())
+
+    assert scanned == [Path(declared)]
