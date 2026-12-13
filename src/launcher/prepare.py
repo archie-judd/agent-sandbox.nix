@@ -138,7 +138,7 @@ def _prepare_launch_linux(
     warnings = _get_unexposed_mask_warnings(unexposed) + config.warnings
     write_launch_outcome(session_dir / LAUNCH_LOG, host, session, warnings)
     _print_launch_summary(spec, host, session_dir)
-    _print_warnings(warnings)
+    _print_warnings(host.scan_warnings + warnings)
     return session_dir
 
 
@@ -176,7 +176,7 @@ def _prepare_launch_darwin(
     warnings = _get_unexposed_mask_warnings(unexposed) + config.warnings
     write_launch_outcome(session_dir / LAUNCH_LOG, host, session, warnings)
     _print_launch_summary(spec, host, session_dir)
-    _print_warnings(warnings)
+    _print_warnings(host.scan_warnings + warnings)
     return session_dir
 
 
