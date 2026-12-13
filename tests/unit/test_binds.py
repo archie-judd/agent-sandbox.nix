@@ -204,7 +204,7 @@ def test_a_store_symlink_dir_inside_a_bound_parent_is_not_mounted_over(
 def _workspace_binds(workspace: Path) -> DeclaredBinds:
     host = make_host_linux(
         workspace_inner_symlinks=_get_inner_symlinks(
-            workspace, (), WORKSPACE_INNER_SYMLINK_DEPTH
+            workspace, (), WORKSPACE_INNER_SYMLINK_DEPTH, label="workspaceDir"
         )
     )
     return get_declared_binds(host, [workspace])
