@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.1.4](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.3...v6.1.4) (2026-12-13)
+
+
+### Bug Fixes
+
+* warn for slow symlink scan ([#259](https://github.com/archie-judd/agent-sandbox.nix/issues/259)) ([7bb1360](https://github.com/archie-judd/agent-sandbox.nix/commit/7bb1360c88ccd42fdb040dd6c1013529c01cd955))
+
 ## [6.1.3](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.2...v6.1.3) (2026-12-12)
 
 
