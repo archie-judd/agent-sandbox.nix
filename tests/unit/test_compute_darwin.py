@@ -225,7 +225,7 @@ def test_a_symlink_outside_every_grant_is_still_warned_about() -> None:
     config = compute_launch_config(make_spec_darwin(), host, make_session_darwin())
 
     assert config.warnings == (
-        f"[WARN][agent-sandbox.nix] ignoring symlink to '{outside}': outside "
+        f"[WARN][agent-sandbox.nix] ignoring symlink to {outside}: outside "
         "permitted paths. Declare it as a rwDir, rwFile, roDir or roFile to allow access.",
     )
 

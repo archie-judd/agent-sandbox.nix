@@ -15,7 +15,7 @@ let
         pkgs = pkgs;
       };
 
-  isLinux = pkgs.stdenv.isLinux;
+  isLinux = pkgs.stdenv.hostPlatform.isLinux;
 
   # Threaded into LD_LIBRARY_PATH so nix-ld can satisfy dynamic linking for
   # compiled wheels uv installs at runtime.

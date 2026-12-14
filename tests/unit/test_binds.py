@@ -37,7 +37,7 @@ def test_a_ro_dir_symlink_out_of_bounds_is_not_bound(
     ]
     assert str(out_of_bounds) not in every_arg
     assert binds.warnings == (
-        f"[WARN][agent-sandbox.nix] ignoring symlink to '{out_of_bounds}': outside "
+        f"[WARN][agent-sandbox.nix] ignoring symlink to {out_of_bounds}: outside "
         "permitted paths. Declare it as a rwDir, rwFile, roDir or roFile to allow access.",
     )
 
@@ -93,7 +93,7 @@ def test_an_rw_file_symlink_out_of_bounds_is_not_bound(home: Path, tmp_path: Pat
 
     assert str(out_of_bounds) not in _every_arg(binds)
     assert len(binds.warnings) == 1
-    assert f"ignoring symlink to '{out_of_bounds}'" in binds.warnings[0]
+    assert f"ignoring symlink to {out_of_bounds}:" in binds.warnings[0]
 
 
 def test_an_rw_file_symlink_into_the_store_is_bound_from_its_target(home: Path) -> None:
@@ -204,7 +204,7 @@ def test_a_store_symlink_dir_inside_a_bound_parent_is_not_mounted_over(
 def _workspace_binds(workspace: Path) -> DeclaredBinds:
     host = make_host_linux(
         workspace_inner_symlinks=_get_inner_symlinks(
-            workspace, (), WORKSPACE_INNER_SYMLINK_DEPTH, label="workspaceDir"
+            workspace, (), WORKSPACE_INNER_SYMLINK_DEPTH
         )
     )
     return get_declared_binds(host, [workspace])
@@ -233,7 +233,7 @@ def test_a_workspace_symlink_out_of_bounds_is_not_bound(tmp_path: Path) -> None:
 
     assert str(out_of_bounds) not in _every_arg(binds)
     assert binds.warnings == (
-        f"[WARN][agent-sandbox.nix] ignoring symlink to '{out_of_bounds}': outside "
+        f"[WARN][agent-sandbox.nix] ignoring symlink to {out_of_bounds}: outside "
         "permitted paths. Declare it as a rwDir, rwFile, roDir or roFile to allow access.",
     )
 

@@ -43,7 +43,7 @@ def test_a_refused_launch_says_where_it_was_recorded(
     result = launch(build_sandbox("basic-sandbox"), "echo should-not-run")
 
     assert result.returncode == 1
-    assert f"this launch was recorded in {os.path.realpath(sessions_root)}/" in result.stderr
+    assert f"session: {os.path.realpath(sessions_root)}/" in result.stderr
     log = _launch_log(sessions_root)
     assert "launch refused" in log
     assert "declared as rwDir but does not exist" in log

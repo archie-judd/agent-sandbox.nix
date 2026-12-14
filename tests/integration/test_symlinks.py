@@ -174,7 +174,7 @@ def test_an_out_of_bounds_symlink_is_ignored_with_a_warning(
     outcomes = probe_paths(launch, symlinks, [("read", out_of_bounds)])
 
     assert started.returncode == 0, started.stderr
-    assert f"ignoring symlink to '{out_of_bounds}'" in started.stderr
+    assert f"ignoring symlink to {out_of_bounds}:" in started.stderr
     assert outcomes == {("read", out_of_bounds): HIDDEN}
 
 
@@ -189,7 +189,7 @@ def test_a_nested_out_of_bounds_symlink_is_ignored_with_a_warning(
     outcomes = probe_paths(launch, symlinks, [("read", out_of_bounds)])
 
     assert started.returncode == 0, started.stderr
-    assert f"ignoring symlink to '{out_of_bounds}'" in started.stderr
+    assert f"ignoring symlink to {out_of_bounds}:" in started.stderr
     assert outcomes == {("read", out_of_bounds): HIDDEN}
 
 
@@ -242,7 +242,7 @@ def test_an_out_of_bounds_workspace_symlink_is_ignored_with_a_warning(
     outcomes = probe_paths(launch, symlinks, [("read", out_of_bounds)])
 
     assert started.returncode == 0, started.stderr
-    assert f"ignoring symlink to '{out_of_bounds}'" in started.stderr
+    assert f"ignoring symlink to {out_of_bounds}:" in started.stderr
     assert outcomes == {("read", out_of_bounds): HIDDEN}
 
 @pytest.mark.darwin
