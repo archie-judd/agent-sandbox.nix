@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.1.5](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.4...v6.1.5) (2026-12-14)
+
+
+### Bug Fixes
+
+* log scanned dirs and print summary first ([#261](https://github.com/archie-judd/agent-sandbox.nix/issues/261)) ([4950e61](https://github.com/archie-judd/agent-sandbox.nix/commit/4950e6172df69f4f9381a38a0b2f93e3ad9522c0))
+
 ## [6.1.4](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.3...v6.1.4) (2026-12-13)
 
 
