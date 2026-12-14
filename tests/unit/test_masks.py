@@ -508,7 +508,7 @@ def test_a_masked_workspace_symlink_gets_no_warning_and_no_bind(tmp_path: Path) 
     (workspace / "result").symlink_to(STORE_FILE)
     host = make_host_linux(
         workspace_inner_symlinks=_get_inner_symlinks(
-            workspace, (), WORKSPACE_INNER_SYMLINK_DEPTH, label="workspaceDir"
+            workspace, (), WORKSPACE_INNER_SYMLINK_DEPTH
         ),
         masked=(
             _mask(workspace / ".env", hops=(root / "secret",)),
@@ -545,10 +545,7 @@ def test_the_scan_does_not_descend_into_a_masked_dir(tmp_path: Path) -> None:
     (workspace / "visible").symlink_to(STORE_FILE)
 
     found = _get_inner_symlinks(
-        workspace,
-        (_mask(workspace / "hidden", "dir"),),
-        None,
-        label="workspaceDir",
+        workspace, (_mask(workspace / "hidden", "dir"),), None
     )
 
     assert [inner.physical_path for inner in found] == [workspace / "visible"]
@@ -561,10 +558,7 @@ def test_the_scan_does_not_resolve_a_masked_symlink(tmp_path: Path) -> None:
     (workspace / "visible").symlink_to(STORE_FILE)
 
     found = _get_inner_symlinks(
-        workspace,
-        (_mask(workspace / "result", hops=(STORE_FILE,)),),
-        None,
-        label="workspaceDir",
+        workspace, (_mask(workspace / "result", hops=(STORE_FILE,)),), None
     )
 
     assert [inner.physical_path for inner in found] == [workspace / "visible"]

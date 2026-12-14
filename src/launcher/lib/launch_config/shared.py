@@ -102,7 +102,7 @@ def get_store_symlink_targets(
                 continue
             if NIX_STORE not in landing.parents:
                 warnings.append(
-                    f"{WARN_PREFIX} ignoring symlink to '{landing}': outside "
+                    f"{WARN_PREFIX} ignoring symlink to {landing}: outside "
                     f"permitted paths. Declare it as a rwDir, rwFile, roDir or "
                     f"roFile to allow access."
                 )

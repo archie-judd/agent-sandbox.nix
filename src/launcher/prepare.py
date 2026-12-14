@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Mapping, assert_never
 
 from launcher.lib.build_spec import (
-    SandboxBuildSpec,
     SandboxBuildSpecDarwin,
     SandboxBuildSpecLinux,
     load_build_spec,
@@ -64,14 +63,10 @@ def _refuse_launch(session_dir: Path, refusals: tuple[str, ...]) -> None:
     write_launch_refusals(session_dir / LAUNCH_LOG, refusals)
     for refusal in refusals:
         print(f"{ERROR_PREFIX} {refusal}", file=sys.stderr)
-    print(f"{ERROR_PREFIX} this launch was recorded in {session_dir}", file=sys.stderr)
     raise SystemExit(1)
 
 
-def _print_launch_summary(
-    spec: SandboxBuildSpec, host: HostState, session_dir: Path
-) -> None:
-    print(f"{INFO_PREFIX} version: {spec.version}", file=sys.stderr)
+def _print_launch_summary(host: HostState) -> None:
     # The widest grant in the profile, and the only one not written in the
     # config. Printed physical, because that is what the rules match.
     print(f"{INFO_PREFIX} workspace: {host.workspace_dir}", file=sys.stderr)
@@ -80,7 +75,6 @@ def _print_launch_summary(
             f"{INFO_PREFIX} git: masked, the agent has no git access",
             file=sys.stderr,
         )
-    print(f"{INFO_PREFIX} session: {session_dir}", file=sys.stderr)
 
 
 def _get_unexposed_mask_warnings(masks: list[MaskedPath]) -> tuple[str, ...]:
@@ -137,8 +131,8 @@ def _prepare_launch_linux(
 
     warnings = _get_unexposed_mask_warnings(unexposed) + config.warnings
     write_launch_outcome(session_dir / LAUNCH_LOG, host, session, warnings)
-    _print_launch_summary(spec, host, session_dir)
-    _print_warnings(host.scan_warnings + warnings)
+    _print_launch_summary(host)
+    _print_warnings(warnings)
     return session_dir
 
 
@@ -175,8 +169,8 @@ def _prepare_launch_darwin(
 
     warnings = _get_unexposed_mask_warnings(unexposed) + config.warnings
     write_launch_outcome(session_dir / LAUNCH_LOG, host, session, warnings)
-    _print_launch_summary(spec, host, session_dir)
-    _print_warnings(host.scan_warnings + warnings)
+    _print_launch_summary(host)
+    _print_warnings(warnings)
     return session_dir
 
 
@@ -191,6 +185,8 @@ def prepare_launch(spec_path: Path, now: datetime) -> Path:
     session_dir = create_session_dir(spec, now)
     log_file = session_dir / LAUNCH_LOG
     write_launch_request(log_file, session_dir, spec_path, spec, Path(os.getcwd()), now)
+    print(f"{INFO_PREFIX} version: {spec.version}", file=sys.stderr)
+    print(f"{INFO_PREFIX} session: {session_dir}", file=sys.stderr)
 
     # SystemExit passes through unrecorded: a refusal has already written its
     # own section, and the proxy failures name proxy.log.

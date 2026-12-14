@@ -8,7 +8,6 @@ import os
 import re
 import subprocess
 import sys
-import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, Sequence, TypedDict, assert_never
@@ -17,7 +16,7 @@ from launcher.lib.build_spec import (
     SandboxBuildSpecDarwin,
     SandboxBuildSpecLinux,
 )
-from launcher.lib.constants import ERROR_PREFIX, INFO_PREFIX, ISSUES_URL, WARN_PREFIX
+from launcher.lib.constants import ERROR_PREFIX, INFO_PREFIX, WARN_PREFIX
 from launcher.lib.git_state import GitState, _find_work_tree_root, read_git_state
 from launcher.lib.symlinks import ResolvedPath, Symlink, resolve_path
 
@@ -28,7 +27,6 @@ DEFAULT_NIX_DAEMON_SOCKET = Path("/nix/var/nix/daemon-socket/socket")
 # A wedged daemon would otherwise hang the launch with nothing on screen.
 NIX_PROBE_TIMEOUT_SECONDS = 10
 WORKSPACE_INNER_SYMLINK_DEPTH = 1
-INNER_SYMLINK_NOTICE_SECONDS = 2.0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -89,7 +87,6 @@ class HostState:
     # host could not be asked.
     nix_sandbox_setting: Literal["true", "false", "relaxed"] | None
     nix_user_is_trusted: bool | None
-    scan_warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -184,46 +181,22 @@ _NIX_STORE = Path("/nix/store")
 
 
 def _get_inner_symlinks(
-    directory: Path,
-    masked: Sequence[MaskedPath],
-    max_depth: int | None,
-    *,
-    label: str,
-    scan_warnings: list[str] | None = None,
+    directory: Path, masked: Sequence[MaskedPath], max_depth: int | None
 ) -> tuple[ResolvedPath, ...]:
-    started = time.monotonic()
     stack = [(directory, 1)]
     seen = set()
     inner_symlinks: list[ResolvedPath] = []
     root_is_physical = os.path.realpath(directory) == str(directory)
     skipped = {str(mask.expanded_path) for mask in masked}
 
-    scanned = 0
-    slow = False
-
     while stack:
         current, depth = stack.pop()
-        scanned += 1
-        if not slow and time.monotonic() - started >= INNER_SYMLINK_NOTICE_SECONDS:
-            slow = True
-            print(
-                f"{INFO_PREFIX} scanning {directory} ({label}) for symlinks, "
-                f"still running after {INNER_SYMLINK_NOTICE_SECONDS:g}s",
-                file=sys.stderr,
-            )
         try:
             entries = sorted(os.scandir(current), key=lambda entry: entry.name)
         except OSError:
             continue
 
         for entry in entries:
-            if not slow and time.monotonic() - started >= INNER_SYMLINK_NOTICE_SECONDS:
-                slow = True
-                print(
-                    f"{INFO_PREFIX} scanning {directory} ({label}) for symlinks, "
-                    f"still running after {INNER_SYMLINK_NOTICE_SECONDS:g}s",
-                    file=sys.stderr,
-                )
             if entry.path in skipped:
                 continue
             if entry.is_symlink():
@@ -257,16 +230,6 @@ def _get_inner_symlinks(
                     seen.add(key)
                     stack.append((Path(entry.path), depth + 1))
 
-    elapsed = time.monotonic() - started
-    if elapsed >= INNER_SYMLINK_NOTICE_SECONDS and scan_warnings is not None:
-        suffix = "directory" if scanned == 1 else "directories"
-        scan_warnings.append(
-            f"{WARN_PREFIX} scanned {directory} ({label}) for symlinks in "
-            f"{elapsed:.0f}s ({scanned} {suffix}); declare a narrower "
-            f"directory to avoid this at every launch. If the wide directory is "
-            f"a use-case worth supporting, please open an issue: {ISSUES_URL}"
-        )
-
     return tuple(inner_symlinks)
 
 
@@ -275,8 +238,6 @@ def _get_declared_paths(
     mode: Literal["rw", "ro"],
     kind: Literal["dir", "file"],
     masked: Sequence[MaskedPath],
-    *,
-    scan_warnings: list[str] | None = None,
 ) -> list[DeclaredPath]:
     environ = dict(os.environ)
     paths: list[DeclaredPath] = []
@@ -309,13 +270,11 @@ def _get_declared_paths(
                 # store is still scanned: its targets elsewhere in the store
                 # need binding.
                 if expanded.is_absolute() and not _NIX_STORE.is_relative_to(expanded):
-                    inner_symlinks = _get_inner_symlinks(
-                        expanded,
-                        masked,
-                        None,
-                        label=f"{mode}Dir",
-                        scan_warnings=scan_warnings,
+                    print(
+                        f"{INFO_PREFIX} scanning {mode}Dir {expanded} for symlinks",
+                        file=sys.stderr,
                     )
+                    inner_symlinks = _get_inner_symlinks(expanded, masked, None)
                 else:
                     inner_symlinks = ()
                 path = DeclaredDir(
@@ -556,7 +515,6 @@ class _CommonHostState(TypedDict):
     nix_daemon_socket: Path | None
     nix_sandbox_setting: Literal["true", "false", "relaxed"] | None
     nix_user_is_trusted: bool | None
-    scan_warnings: tuple[str, ...]
 
 
 def _get_workspace_dir(unexpanded: str, environ: dict[str, str]) -> Path:
@@ -585,15 +543,10 @@ def _common_host_state(
     masked_paths += _get_masked_paths(spec.masked_dirs, "dir", git)
     masked_paths += _get_masked_paths(spec.masked_files, "file", git)
 
-    scan_warnings: list[str] = []
     declared_paths: list[DeclaredPath] = []
-    declared_paths += _get_declared_paths(
-        spec.rw_dirs, "rw", "dir", masked_paths, scan_warnings=scan_warnings
-    )
+    declared_paths += _get_declared_paths(spec.rw_dirs, "rw", "dir", masked_paths)
     declared_paths += _get_declared_paths(spec.rw_files, "rw", "file", masked_paths)
-    declared_paths += _get_declared_paths(
-        spec.ro_dirs, "ro", "dir", masked_paths, scan_warnings=scan_warnings
-    )
+    declared_paths += _get_declared_paths(spec.ro_dirs, "ro", "dir", masked_paths)
     declared_paths += _get_declared_paths(spec.ro_files, "ro", "file", masked_paths)
 
     git_masked = False
@@ -638,11 +591,7 @@ def _common_host_state(
         workspace_dir_exists=_path_exists(workspace_dir),
         workspace_inner_symlinks=(
             _get_inner_symlinks(
-                workspace_dir,
-                masked_paths,
-                WORKSPACE_INNER_SYMLINK_DEPTH,
-                label="workspaceDir",
-                scan_warnings=scan_warnings,
+                workspace_dir, masked_paths, WORKSPACE_INNER_SYMLINK_DEPTH
             )
             if workspace_dir.is_absolute()
             else ()
@@ -664,7 +613,6 @@ def _common_host_state(
         nix_daemon_socket=nix_daemon_socket,
         nix_sandbox_setting=nix_sandbox_setting,
         nix_user_is_trusted=nix_user_is_trusted,
-        scan_warnings=tuple(scan_warnings),
     )
 
 
