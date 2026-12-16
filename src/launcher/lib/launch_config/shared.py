@@ -118,6 +118,51 @@ def get_store_symlink_targets(
     return tuple(targets), warnings
 
 
+def get_wrapper_config_warnings(host: HostState) -> list[str]:
+    def is_protected(path: Path) -> bool:
+        for declared in host.declared:
+            if declared.mode != "ro" or declared.hops:
+                continue
+            if isinstance(declared, DeclaredDir):
+                if path.is_relative_to(declared.expanded_path):
+                    return True
+            elif path == declared.expanded_path:
+                return True
+        for mask in host.masked:
+            if not mask.exists or mask.hops:
+                continue
+            if mask.kind == "dir":
+                if path.is_relative_to(mask.expanded_path):
+                    return True
+            elif path == mask.expanded_path:
+                return True
+        return False
+
+    names = [
+        path.name
+        for path in host.wrapper_config_files
+        if not is_protected(path)
+    ]
+    if not names:
+        return []
+    if len(names) == 1:
+        listed = names[0]
+        verb = "is"
+        pronoun = "it"
+    else:
+        if len(names) == 2:
+            listed = f"{names[0]} and {names[1]}"
+        else:
+            listed = f"{', '.join(names[:-1])} and {names[-1]}"
+        verb = "are"
+        pronoun = "them"
+    return [
+        f"{WARN_PREFIX} {listed} {verb} writable inside the sandbox. "
+        f"Add {pronoun} to roFiles or maskedFiles to prevent the agent "
+        f"editing {pronoun}."
+    ]
+
+
 def get_sessions_root_warnings(host: HostState, session_dir: Path) -> list[str]:
     # A warning rather than a refusal: an rwDir on $HOME/.local/state is a
     # plausible accident, and the sessions root is relocatable.

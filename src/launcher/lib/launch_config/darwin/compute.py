@@ -34,6 +34,7 @@ from launcher.lib.launch_config.shared import (
     get_java_proxy_env,
     get_sessions_root_warnings,
     get_store_symlink_targets,
+    get_wrapper_config_warnings,
 )
 from launcher.lib.session_state import SessionStateDarwin
 
@@ -410,6 +411,7 @@ def compute_launch_config(
 ) -> SandboxLaunchConfigDarwin:
     git, warnings = get_usable_git_state(host)
     warnings += get_sessions_root_warnings(host, session.session_dir)
+    warnings += get_wrapper_config_warnings(host)
 
     # allowNix exposes the whole store, so nothing a symlink names needs a
     # grant of its own; without it, only the closure is already exposed.

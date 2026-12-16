@@ -127,6 +127,7 @@ def make_host_darwin(
     has_controlling_terminal: bool = False,
     declared: tuple[DeclaredPath, ...] = (),
     masked: tuple[MaskedPath, ...] = (),
+    wrapper_config_files: tuple[Path, ...] = (),
     workspace_inner_symlinks: tuple[ResolvedPath, ...] = (),
     git: GitState | None = None,
     git_masked: bool = False,
@@ -138,6 +139,7 @@ def make_host_darwin(
     return HostStateDarwin(
         workspace_dir=workspace_dir,
         workspace_dir_exists=True,
+        wrapper_config_files=wrapper_config_files,
         workspace_inner_symlinks=workspace_inner_symlinks,
         launch_dir=workspace_dir,
         real_home=real_home,
@@ -161,6 +163,7 @@ def make_host_linux(
     *,
     declared: tuple[DeclaredPath, ...] = (),
     masked: tuple[MaskedPath, ...] = (),
+    wrapper_config_files: tuple[Path, ...] = (),
     workspace_inner_symlinks: tuple[ResolvedPath, ...] = (),
     git: GitState | None = None,
     git_masked: bool = False,
@@ -173,6 +176,7 @@ def make_host_linux(
     return HostStateLinux(
         workspace_dir=_HOME / "project",
         workspace_dir_exists=True,
+        wrapper_config_files=wrapper_config_files,
         workspace_inner_symlinks=workspace_inner_symlinks,
         launch_dir=_HOME / "project",
         real_home=_HOME,

@@ -43,6 +43,7 @@ from launcher.lib.launch_config.shared import (
     SandboxLaunchConfig,
     get_java_proxy_env,
     get_sessions_root_warnings,
+    get_wrapper_config_warnings,
     is_already_bound,
 )
 from launcher.lib.session_state import SessionState
@@ -305,6 +306,7 @@ def compute_launch_config(
 ) -> SandboxLaunchConfigLinux:
     git, warnings = get_usable_git_state(host)
     warnings += get_sessions_root_warnings(host, session.session_dir)
+    warnings += get_wrapper_config_warnings(host)
     warnings += [
         f"{WARN_PREFIX} {mask.expanded_path} is masked but tracked by git, so "
         f"its contents stay readable through git history."
