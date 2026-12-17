@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.1.6](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.5...v6.1.6) (2026-12-17)
+
+
+### Bug Fixes
+
+* warn when wrapper config files are writable ([#264](https://github.com/archie-judd/agent-sandbox.nix/issues/264)) ([39c5054](https://github.com/archie-judd/agent-sandbox.nix/commit/39c50549fcb318055a992030073e2b5afebc2cbf))
+
 ## [6.1.5](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.4...v6.1.5) (2026-12-14)
 
 
