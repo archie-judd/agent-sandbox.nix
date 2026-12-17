@@ -70,6 +70,7 @@ class MaskedPath:
 class HostState:
     workspace_dir: Path
     workspace_dir_exists: bool
+    wrapper_config_files: tuple[Path, ...]
     workspace_inner_symlinks: tuple[ResolvedPath, ...]
     launch_dir: Path
     real_home: Path
@@ -500,6 +501,7 @@ class _CommonHostState(TypedDict):
 
     workspace_dir: Path
     workspace_dir_exists: bool
+    wrapper_config_files: tuple[Path, ...]
     workspace_inner_symlinks: tuple[ResolvedPath, ...]
     launch_dir: Path
     real_home: Path
@@ -586,9 +588,18 @@ def _common_host_state(
                 nix_sandbox_setting = _read_host_nix_sandbox_setting(nix, path)
                 nix_user_is_trusted = _read_host_nix_user_is_trusted(nix, path)
 
+    wrapper_config_files: tuple[Path, ...] = ()
+    if workspace_dir.is_absolute():
+        wrapper_config_files = tuple(
+            workspace_dir / name
+            for name in ("flake.nix", "flake.lock", "shell.nix", "default.nix")
+            if _path_is_file(workspace_dir / name)
+        )
+
     return _CommonHostState(
         workspace_dir=workspace_dir,
         workspace_dir_exists=_path_exists(workspace_dir),
+        wrapper_config_files=wrapper_config_files,
         workspace_inner_symlinks=(
             _get_inner_symlinks(
                 workspace_dir, masked_paths, WORKSPACE_INNER_SYMLINK_DEPTH

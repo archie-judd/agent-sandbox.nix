@@ -743,7 +743,7 @@ The sandbox is an isolation boundary. It is not an anonymity boundary, and it is
 - A launch from a subdirectory still exposes the whole working tree. See [What the sandbox exposes](#what-the-sandbox-exposes).
 - The agent can read the whole git directory, including every branch, stash and reflog entry. See [Disabling git](#disabling-git).
 - The agent can use every credential you expose through `rwDirs`, `rwFiles` or `env`, such as `~/.claude`, as your shell can.
-- The agent can edit its own `flake.nix` to weaken the next session's sandbox. Add `"$PWD/flake.nix"` to `roFiles` or `maskedFiles` to prevent this.
+- The agent can edit its own sandbox definition to weaken the next session's sandbox. The launcher warns when any of `shell.nix`, `flake.nix`, `flake.lock` or `default.nix` at the workspace root is writable. Add each to `roFiles` or `maskedFiles` to prevent this.
 - Only the project directory's repo is protected from hook injection. Nested repos, hooks included, are writable.
 - The sandbox does not stop an attacker who already has root, or a kernel bug.
 
