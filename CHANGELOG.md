@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.1.7](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.6...v6.1.7) (2026-12-18)
+
+
+### Bug Fixes
+
+* **git:** make sibling worktree gitdirs readonly ([#266](https://github.com/archie-judd/agent-sandbox.nix/issues/266)) ([424e80c](https://github.com/archie-judd/agent-sandbox.nix/commit/424e80c90d2d8e49c2ad13040a11653cc4bba3ee))
+
 ## [6.1.6](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.5...v6.1.6) (2026-12-17)
 
 
