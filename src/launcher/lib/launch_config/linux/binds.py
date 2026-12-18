@@ -219,6 +219,10 @@ def get_git_binds(
         if is_already_bound(protected, ro_dirs):
             continue
         args.extend(["--ro-bind", str(protected), str(protected)])
+    for protected in git.readonly_dirs:
+        if is_already_bound(protected, ro_dirs):
+            continue
+        args.extend(["--ro-bind", str(protected), str(protected)])
     for protected, exists in git.protected_files.items():
         if is_already_bound(protected, ro_dirs):
             continue

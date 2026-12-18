@@ -2,7 +2,7 @@ import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
+from typing import Mapping, Sequence
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -12,6 +12,7 @@ class GitState:
     work_tree_root: Path
     protected_dirs: tuple[Path, ...]
     protected_files: Mapping[Path, bool]
+    readonly_dirs: tuple[Path, ...]
 
 
 def _path_exists(path: Path) -> bool:
@@ -19,6 +20,10 @@ def _path_exists(path: Path) -> bool:
         return path.exists()
     except OSError:
         return False
+
+
+def _same_path(a: Path, b: Path) -> bool:
+    return os.path.realpath(a) == os.path.realpath(b)
 
 
 def _run_git_command(git: Path, *args: str, cwd: Path | None = None) -> str | None:
@@ -61,7 +66,7 @@ def _is_worktree_config_enabled(git: Path, config: Path) -> bool:
 
 
 def _get_worktree_pointer_files(
-    gitdir: Path, worktree_config_enabled: bool
+    gitdir: Path, worktree_config_enabled: bool, readonly_dirs: Sequence[Path]
 ) -> list[Path]:
     # commondir sends the host's git at a different gitdir entirely, so
     # protecting the config without the pointers to it closes nothing.
@@ -73,10 +78,40 @@ def _get_worktree_pointer_files(
     for worktree in sorted(worktrees.iterdir()):
         if not worktree.is_dir():
             continue
+        if worktree in readonly_dirs:
+            continue
         pointers.append(worktree / "commondir")
         if worktree_config_enabled:
             pointers.append(worktree / "config.worktree")
     return pointers
+
+
+def _get_out_of_sandbox_sibling_worktree_dirs(
+    gitdirs: Sequence[Path], cwd: Path, current_git_dir: Path | None
+) -> list[Path]:
+    real_cwd = Path(os.path.realpath(cwd))
+    siblings: list[Path] = []
+    for gitdir in gitdirs:
+        worktrees = gitdir / "worktrees"
+        if not worktrees.is_dir():
+            continue
+        for worktree in sorted(worktrees.iterdir()):
+            if not worktree.is_dir():
+                continue
+            if current_git_dir is not None and _same_path(worktree, current_git_dir):
+                continue
+            try:
+                pointer = (worktree / "gitdir").read_text().strip()
+            except OSError:
+                pointer = ""
+            if pointer:
+                worktree_path = Path(
+                    os.path.realpath(os.path.join(worktree, pointer))
+                ).parent
+                if worktree_path == real_cwd or real_cwd in worktree_path.parents:
+                    continue
+            siblings.append(worktree)
+    return siblings
 
 
 def _get_submodule_dot_git(git: Path, gitdir: Path) -> Path | None:
@@ -95,7 +130,9 @@ def _get_submodule_dot_git(git: Path, gitdir: Path) -> Path | None:
     return Path(os.path.realpath(dot_git))
 
 
-def _get_protected_files_in_gitdir(git: Path, gitdir: Path) -> list[Path]:
+def _get_protected_files_in_gitdir(
+    git: Path, gitdir: Path, readonly_dirs: Sequence[Path]
+) -> list[Path]:
     config = gitdir / "config"
     protected: list[Path] = []
     if config.is_file():
@@ -107,7 +144,9 @@ def _get_protected_files_in_gitdir(git: Path, gitdir: Path) -> list[Path]:
     if worktree_config_enabled:
         protected.append(gitdir / "config.worktree")
 
-    protected += _get_worktree_pointer_files(gitdir, worktree_config_enabled)
+    protected += _get_worktree_pointer_files(
+        gitdir, worktree_config_enabled, readonly_dirs
+    )
 
     submodule_dot_git = _get_submodule_dot_git(git, gitdir)
     if submodule_dot_git is not None:
@@ -165,14 +204,23 @@ def read_git_state(git: Path, cwd: Path) -> GitState | None:
         return None
     common_dir = Path(common)
 
+    current = _run_git_command(
+        git, "rev-parse", "--path-format=absolute", "--git-dir", cwd=cwd
+    )
+    current_git_dir = Path(current) if current else None
+
     protected_dirs: list[Path] = []
     protected_files: dict[Path, bool] = {}
 
-    for gitdir in _get_all_gitdirs(common_dir):
+    gitdirs = _get_all_gitdirs(common_dir)
+    readonly_dirs = _get_out_of_sandbox_sibling_worktree_dirs(
+        gitdirs, cwd, current_git_dir
+    )
+    for gitdir in gitdirs:
         hooks = gitdir / "hooks"
         if hooks.is_dir():
             protected_dirs.append(hooks)
-        for path in _get_protected_files_in_gitdir(git, gitdir):
+        for path in _get_protected_files_in_gitdir(git, gitdir, readonly_dirs):
             protected_files[path] = _path_exists(path)
 
     for path in _get_worktree_dot_git_files(git, cwd):
@@ -184,4 +232,5 @@ def read_git_state(git: Path, cwd: Path) -> GitState | None:
         work_tree_root=_find_work_tree_root(cwd),
         protected_dirs=tuple(protected_dirs),
         protected_files=protected_files,
+        readonly_dirs=tuple(readonly_dirs),
     )

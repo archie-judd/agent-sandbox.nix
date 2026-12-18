@@ -392,7 +392,7 @@ def _get_profile_lines(
     # that happens to contain the gitdir.
     if git is not None:
         lines += seatbelt.git_protection(
-            git.protected_dirs, tuple(git.protected_files.keys())
+            git.protected_dirs, tuple(git.protected_files.keys()), git.readonly_dirs
         )
 
     applied = [mask for mask in host.masked if mask.exists and not mask.hops]

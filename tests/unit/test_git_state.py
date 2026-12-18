@@ -60,6 +60,7 @@ def test_every_injection_vector_is_protected(main_repo: Path) -> None:
     assert git is not None
     assert git.common_dir == common
     assert set(git.protected_dirs) == {common / "hooks", submodule / "hooks"}
+    assert git.readonly_dirs == ()
     assert git.protected_files == {
         common / "config": True,
         common / "objects" / "info" / "alternates": False,
@@ -71,6 +72,33 @@ def test_every_injection_vector_is_protected(main_repo: Path) -> None:
         main_repo / "vendor" / "sub" / ".git": True,
         worktree / ".git": True,
     }
+
+
+def test_sibling_worktree_metadata_is_readonly(base: Path) -> None:
+    main = _make_repo(base / "main")
+    _git("-C", str(main), "config", "extensions.worktreeConfig", "true")
+    _git("-C", str(main), "worktree", "add", "-q", str(base / "feat"), "-b", "feat")
+    _git("-C", str(main), "worktree", "add", "-q", str(base / "other"), "-b", "other")
+    _git("-C", str(main), "worktree", "add", "-q", str(main / ".worktrees" / "inner"), "-b", "inner")
+    common = main / ".git"
+    feat = common / "worktrees" / "feat"
+    other = common / "worktrees" / "other"
+    inner = common / "worktrees" / "inner"
+
+    from_feat = read_git_state(_host_git(), base / "feat")
+    assert from_feat is not None
+    assert set(from_feat.readonly_dirs) == {inner, other}
+    assert feat / "commondir" in from_feat.protected_files
+    assert other / "commondir" not in from_feat.protected_files
+    assert inner / "commondir" not in from_feat.protected_files
+
+    from_root = read_git_state(_host_git(), main)
+    assert from_root is not None
+    assert set(from_root.readonly_dirs) == {feat, other}
+    assert feat / "commondir" not in from_root.protected_files
+    assert other / "commondir" not in from_root.protected_files
+    assert inner / "commondir" in from_root.protected_files
+    assert inner / "config.worktree" in from_root.protected_files
 
 
 def test_the_work_tree_root_is_the_nearest_dot_git(main_repo: Path) -> None:
