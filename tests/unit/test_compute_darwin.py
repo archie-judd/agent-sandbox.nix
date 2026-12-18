@@ -238,6 +238,7 @@ def test_git_enabled_is_set_only_when_git_is_usable() -> None:
         work_tree_root=workspace,
         protected_dirs=(),
         protected_files={},
+        readonly_dirs=(),
     )
 
     with_git = compute_launch_config(

@@ -531,10 +531,13 @@ SSH remotes (for example `git@github.com:...`) do not work by default. The sandb
 
 Some paths inside the git directory are read-only inside the sandbox: `hooks/`, `config`, `config.worktree`, `objects/info/alternates`, and the pointer files that record the location of a worktree's or a submodule's git directory. This is a security measure. See [Security](#what-it-protects-against).
 
-All other paths stay writable, so commits, fetches, branch switches and history reads work as normal. Two operations do not work:
+The git metadata in `.git/worktrees/` of each worktree outside the project directory is also read-only. The sandbox cannot see those worktrees, so `git worktree prune` would otherwise delete their metadata.
+
+All other paths stay writable, so commits, fetches, branch switches and history reads work as normal. These operations do not work:
 
 - `git config` cannot write to the repo config. Set repo-level config on the host instead.
-- `git worktree remove` and `git worktree prune` fail, because the protected pointer file makes the worktree directory impossible to remove. Run these commands on the host.
+- `git worktree remove` and `git worktree prune` fail. Run these commands on the host.
+- Commands that write to the metadata of a worktree outside the project directory, such as `git gc`, may fail.
 
 ### Disabling git
 

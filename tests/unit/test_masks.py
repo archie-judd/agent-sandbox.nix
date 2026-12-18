@@ -70,6 +70,7 @@ def _git(common_dir: Path = WORKSPACE / ".git") -> GitState:
         work_tree_root=common_dir.parent,
         protected_dirs=(),
         protected_files={},
+        readonly_dirs=(),
     )
 
 

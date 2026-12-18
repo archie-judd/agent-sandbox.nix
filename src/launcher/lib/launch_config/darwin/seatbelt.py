@@ -318,7 +318,9 @@ def nested_ro_protection(
 
 
 def git_protection(
-    protected_dirs: Sequence[Path], protected_files: Sequence[Path]
+    protected_dirs: Sequence[Path],
+    protected_files: Sequence[Path],
+    readonly_dirs: Sequence[Path],
 ) -> list[str]:
     # Emitted after the declared-path allows, so a declared rwDir containing
     # the gitdir cannot re-grant writes.
@@ -331,11 +333,12 @@ def git_protection(
     # write denial above is what makes the grant safe: the sandbox cannot put
     # anything in these directories, so executing what is already there is the
     # host's own git running the host's own hooks.
-    if not protected_dirs and not protected_files:
+    if not protected_dirs and not protected_files and not readonly_dirs:
         return []
     lines = ["", ";; Git protected paths — deny writes, keep reads and exec"]
     lines += [f'(deny file-write* (subpath "{path}"))' for path in protected_dirs]
     lines += [f'(deny file-write* (literal "{path}"))' for path in protected_files]
+    lines += [f'(deny file-write* (subpath "{path}"))' for path in readonly_dirs]
     lines += [f'(allow process-exec (subpath "{path}"))' for path in protected_dirs]
     return lines
 
