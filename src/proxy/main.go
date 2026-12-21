@@ -21,6 +21,7 @@ import (
 	"os"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -34,6 +35,7 @@ type DomainPolicy struct {
 	// nothing outside them.
 	HasBase bool
 	Paths   map[string]DomainPolicy
+	Port    string
 }
 
 // The "*" key matches every host no other entry matches, which is the rest of
@@ -212,6 +214,54 @@ func parsePolicy(key string, val json.RawMessage) (DomainPolicy, error) {
 	return DomainPolicy{Methods: m}, nil
 }
 
+func splitDomainKey(domain string) (string, string, error) {
+	if net.ParseIP(domain) != nil {
+		return domain, "", nil
+	}
+	host, port, err := net.SplitHostPort(domain)
+	if err == nil {
+		if port == "" {
+			return "", "", fmt.Errorf("missing port")
+		}
+		n, convErr := strconv.Atoi(port)
+		if convErr != nil || n < 1 || n > 65535 {
+			return "", "", fmt.Errorf("invalid port %q", port)
+		}
+		return host, strconv.Itoa(n), nil
+	}
+	if strings.Contains(domain, ":") {
+		return "", "", fmt.Errorf("expected host or host:port")
+	}
+	return domain, "", nil
+}
+
+func domainConfigKey(host, port string) string {
+	if port == "" {
+		return host
+	}
+	return net.JoinHostPort(host, port)
+}
+
+func configKeyHost(key string) string {
+	if net.ParseIP(key) != nil {
+		return key
+	}
+	if host, _, err := net.SplitHostPort(key); err == nil {
+		return host
+	}
+	return key
+}
+
+func portMatches(policyPort, port string, secure bool) bool {
+	if policyPort != "" {
+		return policyPort == port
+	}
+	if secure {
+		return port == "443"
+	}
+	return port == "80"
+}
+
 func loadConfig(path string) (Config, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -227,14 +277,25 @@ func loadConfig(path string) (Config, error) {
 
 	cfg := make(Config)
 	for key, val := range raw {
-		domain, rulePath, hasPath := strings.Cut(key, "/")
+		domainPart, rulePath, hasPath := strings.Cut(key, "/")
+		host, port, err := splitDomainKey(domainPart)
+		if err != nil {
+			return nil, fmt.Errorf("invalid entry %q: %w", key, err)
+		}
+		if host == "" {
+			return nil, fmt.Errorf("invalid entry %q: missing host", key)
+		}
 		// A Unicode fold would store such a key under an ASCII name the
 		// operator never wrote, and allow requests to it. Kept as written, it
 		// matches nothing: a non-ASCII host is refused before any lookup.
-		if hasNonASCII(domain) {
-			fmt.Fprintf(os.Stderr, "WARNING: non-ASCII domain %q will never match; write it in punycode\n", domain)
+		if hasNonASCII(host) {
+			fmt.Fprintf(os.Stderr, "WARNING: non-ASCII domain %q will never match; write it in punycode\n", host)
 		}
-		domain = lowerASCII(domain)
+		host = lowerASCII(host)
+		if host == "*" && port != "" {
+			return nil, fmt.Errorf("invalid entry %q: \"*\" cannot have a port", key)
+		}
+		domain := domainConfigKey(host, port)
 		policy, err := parsePolicy(key, val)
 		if err != nil {
 			return nil, err
@@ -246,10 +307,11 @@ func loadConfig(path string) (Config, error) {
 			}
 			policy.Paths = entry.Paths
 			policy.HasBase = true
+			policy.Port = port
 			cfg[domain] = policy
 			continue
 		}
-		if domain == "*" {
+		if host == "*" {
 			return nil, fmt.Errorf("invalid entry %q: \"*\" cannot have a path", key)
 		}
 		normalised, ok := normalisePath("/" + rulePath)
@@ -262,6 +324,7 @@ func loadConfig(path string) (Config, error) {
 			}
 			policy.Paths = entry.Paths
 			policy.HasBase = true
+			policy.Port = port
 			cfg[domain] = policy
 			continue
 		}
@@ -271,6 +334,7 @@ func loadConfig(path string) (Config, error) {
 		if entry.Paths == nil {
 			entry.Paths = make(map[string]DomainPolicy)
 		}
+		entry.Port = port
 		entry.Paths[normalised] = policy
 		cfg[domain] = entry
 	}
@@ -299,21 +363,40 @@ func loadConfig(path string) (Config, error) {
 // is denied: "*" is consulted only when no entry names the host at all. An
 // empty path means the request path could not be read unambiguously, which
 // matches nothing in an entry that has path rules.
-func lookupPolicy(host, path string, cfg Config) (DomainPolicy, bool) {
+func lookupPolicy(host, port, path string, secure bool, cfg Config) (DomainPolicy, bool) {
 	host = lowerASCII(host)
 	var names []string
 	for d := range cfg {
-		if d != "*" && (host == d || strings.HasSuffix(host, "."+d)) {
+		domain := configKeyHost(d)
+		if domain != "*" && (host == domain || strings.HasSuffix(host, "."+domain)) {
 			names = append(names, d)
 		}
 	}
 	if len(names) == 0 {
 		p, ok := cfg["*"]
-		return p, ok
+		if !ok || !portMatches(p.Port, port, secure) {
+			return DomainPolicy{}, false
+		}
+		return p, true
 	}
-	sort.Slice(names, func(i, j int) bool { return len(names[i]) > len(names[j]) })
+	sort.Slice(names, func(i, j int) bool {
+		iHost := configKeyHost(names[i])
+		jHost := configKeyHost(names[j])
+		if len(iHost) != len(jHost) {
+			return len(iHost) > len(jHost)
+		}
+		iPort := cfg[names[i]].Port
+		jPort := cfg[names[j]].Port
+		if (iPort != "") != (jPort != "") {
+			return iPort != ""
+		}
+		return names[i] < names[j]
+	})
 	for _, d := range names {
 		entry := cfg[d]
+		if !portMatches(entry.Port, port, secure) {
+			continue
+		}
 		if len(entry.Paths) > 0 && path == "" {
 			continue
 		}
@@ -356,18 +439,24 @@ func normalisePath(escaped string) (string, bool) {
 	return path.Clean(decoded), true
 }
 
-func isDomainAllowed(host string, cfg Config) bool {
+func isDomainAllowed(host, port string, secure bool, cfg Config) bool {
 	host = lowerASCII(host)
-	if _, ok := cfg[host]; ok {
-		return true
-	}
-	for d := range cfg {
-		if d != "*" && strings.HasSuffix(host, "."+d) {
+	named := false
+	for d, p := range cfg {
+		domain := configKeyHost(d)
+		if domain == "*" || (host != domain && !strings.HasSuffix(host, "."+domain)) {
+			continue
+		}
+		named = true
+		if portMatches(p.Port, port, secure) {
 			return true
 		}
 	}
-	_, ok := cfg["*"]
-	return ok
+	if named {
+		return false
+	}
+	p, ok := cfg["*"]
+	return ok && portMatches(p.Port, port, secure)
 }
 
 func readCredentials(r io.Reader) (Credentials, error) {
@@ -593,7 +682,7 @@ func hasRequestBody(req *http.Request) bool {
 
 // applyFilters returns an HTTP status code and reason if blocked, or 0 if
 // allowed. Callers must check isDomainAllowed first.
-func applyFilters(req *http.Request, host string, cfg Config) (int, string) {
+func applyFilters(req *http.Request, host, port string, secure bool, cfg Config) (int, string) {
 	// Every check below judges host, the name the connection was gated for,
 	// while the request is forwarded carrying its own Host header. An upstream
 	// serving several names from one address routes on that header, so the two
@@ -609,7 +698,7 @@ func applyFilters(req *http.Request, host string, cfg Config) (int, string) {
 	// satisfy a GET policy and then skip the GET/HEAD restrictions.
 	normalizedMethod := strings.ToUpper(req.Method)
 	reqPath, _ := normalisePath(req.URL.EscapedPath())
-	policy, ok := lookupPolicy(host, reqPath, cfg)
+	policy, ok := lookupPolicy(host, port, reqPath, secure, cfg)
 	if !ok {
 		return http.StatusForbidden, "path not allowed"
 	}
@@ -889,30 +978,33 @@ func handle(conn net.Conn, cfg Config, ca *certAuthority, redirects Redirects, c
 	}
 
 	if req.Method == http.MethodConnect {
-		if portOf(req.Host) != "443" {
-			fmt.Fprintf(os.Stderr, "%s blocked non-443 CONNECT: %s\n", time.Now().Format(time.RFC3339), req.Host)
-			fmt.Fprintf(conn, "HTTP/1.1 403 Forbidden\r\n\r\n")
-			return
-		}
-		if !isDomainAllowed(host, cfg) {
-			logBlocked(req, host, "domain not allowed")
+		port := portOf(req.Host)
+		if !isDomainAllowed(host, port, true, cfg) {
+			if port != "443" {
+				fmt.Fprintf(os.Stderr, "%s blocked non-443 CONNECT: %s\n", time.Now().Format(time.RFC3339), req.Host)
+			} else {
+				logBlocked(req, host, "domain not allowed")
+			}
 			fmt.Fprintf(conn, "HTTP/1.1 403 Forbidden\r\n\r\n")
 			return
 		}
 		fmt.Fprintf(conn, "HTTP/1.1 200 Connection Established\r\n\r\n")
 		handleMITM(conn, host, req.Host, cfg, ca, redirects, credentials)
 	} else {
-		if p := portOf(req.Host); p != "" && p != "80" {
-			fmt.Fprintf(os.Stderr, "%s blocked non-80 plaintext: %s\n", time.Now().Format(time.RFC3339), req.Host)
+		port := portOf(req.Host)
+		if port == "" {
+			port = "80"
+		}
+		if !isDomainAllowed(host, port, false, cfg) {
+			if port != "80" {
+				fmt.Fprintf(os.Stderr, "%s blocked non-80 plaintext: %s\n", time.Now().Format(time.RFC3339), req.Host)
+			} else {
+				logBlocked(req, host, "domain not allowed")
+			}
 			fmt.Fprintf(conn, "HTTP/1.1 403 Forbidden\r\n\r\n")
 			return
 		}
-		if !isDomainAllowed(host, cfg) {
-			logBlocked(req, host, "domain not allowed")
-			fmt.Fprintf(conn, "HTTP/1.1 403 Forbidden\r\n\r\n")
-			return
-		}
-		if code, reason := applyFilters(req, host, cfg); code != 0 {
+		if code, reason := applyFilters(req, host, port, false, cfg); code != 0 {
 			logBlocked(req, host, reason)
 			fmt.Fprintf(conn, "HTTP/1.1 %d %s\r\n\r\n", code, http.StatusText(code))
 			return
@@ -934,7 +1026,7 @@ func handle(conn net.Conn, cfg Config, ca *certAuthority, redirects Redirects, c
 		} else {
 			// Dial the vetted literal, so the transport reaches the address
 			// that was checked instead of resolving the name a second time.
-			vetted, err := resolveVetted(host, "80")
+			vetted, err := resolveVetted(host, port)
 			if err != nil {
 				code := dialFailureStatus(err)
 				logBlocked(req, host, err.Error())
@@ -971,6 +1063,10 @@ func handle(conn net.Conn, cfg Config, ca *certAuthority, redirects Redirects, c
 }
 
 func handleMITM(clientConn net.Conn, host, hostPort string, cfg Config, ca *certAuthority, redirects Redirects, credentials Credentials) {
+	tunnelPort := portOf(hostPort)
+	if tunnelPort == "" {
+		tunnelPort = "443"
+	}
 	leafCert, err := ca.mintCert(host)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s mint cert error for %s: %v\n", time.Now().Format(time.RFC3339), host, err)
@@ -1009,12 +1105,8 @@ func handleMITM(clientConn net.Conn, host, hostPort string, cfg Config, ca *cert
 			// vetting.
 			conn, err = net.DialTimeout("tcp", addr, dialTimeout)
 		} else {
-			port := portOf(hostPort)
-			if port == "" {
-				port = "443"
-			}
 			var vetted string
-			vetted, err = resolveVetted(host, port)
+			vetted, err = resolveVetted(host, tunnelPort)
 			if err != nil {
 				return err
 			}
@@ -1047,7 +1139,7 @@ func handleMITM(clientConn net.Conn, host, hostPort string, cfg Config, ca *cert
 			return
 		}
 
-		if code, reason := applyFilters(req, host, cfg); code != 0 {
+		if code, reason := applyFilters(req, host, tunnelPort, true, cfg); code != 0 {
 			logBlocked(req, host, reason)
 			writeStatus(clientTLS, code)
 			return
