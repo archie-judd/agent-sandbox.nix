@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.2.0](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.7...v6.2.0) (2026-12-21)
+
+
+### Features
+
+* allow specific port filtering on allowedDomains ([#268](https://github.com/archie-judd/agent-sandbox.nix/issues/268)) ([649cb54](https://github.com/archie-judd/agent-sandbox.nix/commit/649cb541fd32a927aea22ab4af5712ba0859a00b))
+
 ## [6.1.7](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.6...v6.1.7) (2026-12-18)
 
 
