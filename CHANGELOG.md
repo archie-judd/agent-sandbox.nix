@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.2.1](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.2.0...v6.2.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **darwin:** deny outbound IPv6 in open mode ([#270](https://github.com/archie-judd/agent-sandbox.nix/issues/270)) ([aa0736b](https://github.com/archie-judd/agent-sandbox.nix/commit/aa0736b36f295b8deb65bb43bad9768337be2a12))
+
 ## [6.2.0](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.1.7...v6.2.0) (2026-12-21)
 
 
