@@ -343,7 +343,6 @@ def git_protection(
     return lines
 
 
-
 def masked_paths(
     masked_dirs: Sequence[Path],
     masked_files: Sequence[Path],
@@ -368,6 +367,7 @@ def masked_paths(
         lines.append(";; ...and their ancestors cannot be renamed out from under them")
     lines += [f'(deny file-write* (literal "{path}"))' for path in ancestors]
     return lines
+
 
 def closure(store_paths: Sequence[Path]) -> list[str]:
     lines = ["", ";; Nix store — only the closure of the allowed packages"]
@@ -505,7 +505,8 @@ def network_open(allowed_host_ports: Sequence[int] | None) -> list[str]:
         ";; Network — open, with loopback and AF_UNIX denied",
         "(allow network*)",
         "(allow system-socket)",
-        '(deny network-outbound (remote ip "localhost:*"))',
+        '(deny network-outbound (remote ip4 "localhost:*"))',
+        '(deny network-outbound (remote ip6 "*:*"))',
         "(deny network-outbound (remote unix-socket))",
         ";; Required for DNS: getaddrinfo() resolves over this socket.",
         "(allow network-outbound",

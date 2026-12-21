@@ -252,6 +252,7 @@ def test_open_mode_denies_every_way_to_the_host_loopback(
     checks: list[tuple[NetworkOp, str, int]] = [
         ("connect", "127.0.0.1", HOST_SERVICE_PORT),
         ("connect", "::1", HOST_SERVICE_PORT),
+        ("connect", "::ffff:0.0.0.0", HOST_SERVICE_PORT),
     ]
     unix_connect = f"""python3 -c '
 import errno, socket
@@ -270,3 +271,14 @@ except OSError as error:
     assert outcomes == {check: "EPERM" for check in checks}
     assert inside.stdout == "EPERM\n", inside.stderr
     assert unix.stdout == "EPERM\n", unix.stderr
+
+
+@pytest.mark.darwin
+def test_open_mode_denies_the_host_address_in_ipv4_mapped_form(
+    build_sandbox: BuildSandbox, launch: Launch, host_address: str
+) -> None:
+    check: tuple[NetworkOp, str, int] = ("connect", f"::ffff:{host_address}", HOST_ADDRESS_PORT)
+
+    outcomes = probe_network(launch, build_sandbox("network-unrestricted"), [check])
+
+    assert outcomes == {check: "EPERM"}

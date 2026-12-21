@@ -52,6 +52,14 @@ def test_java_is_pointed_at_the_proxy_and_the_truststore() -> None:
     }
 
 
+def test_java_uses_ipv4_sockets_in_open_mode() -> None:
+    config = compute_launch_config(
+        make_spec_darwin(), make_host_darwin(), make_session_darwin()
+    )
+
+    assert config.append_env == ("JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true",)
+
+
 def test_java_is_left_alone_without_a_truststore() -> None:
     session = make_session_darwin(proxy_port=12345)
 
