@@ -175,7 +175,7 @@ opencode-sandboxed --server http://127.0.0.1:49376
 | `maskedFiles` | no | Files inside an exposed path that the agent cannot read or write (for example `"$PWD/.env"`). See [Masked paths](#masked-paths). |
 | `env` | no | Additional environment variables, as an attrset |
 | `injectedCredentials` | no | Tokens the proxy adds to requests, so the agent never sees them. Requires `allowedDomains`. See [Injected credentials](#injected-credentials-recommended). |
-| `allowedDomains` | no | Limits the domains the sandbox can reach. Leave it unset for open internet. Accepts a list of domains (all methods allowed), or an attrset that maps each domain to `"*"` or to a list of HTTP methods. `[ ]` blocks all internet access. See [Domain and internet access](#domain-and-internet-access). |
+| `allowedDomains` | no | Limits the domains the sandbox can reach. Leave it unset for open internet. Accepts a list of domains (all methods allowed), or an attrset that maps each domain to `"*"` or to a list of HTTP methods. A domain may carry an explicit port, such as `"ollama.lan:11434"`. `[ ]` blocks all internet access. See [Domain and internet access](#domain-and-internet-access). |
 | `allowUnixSockets` | no | If `true`, the agent can create and connect to UNIX-domain (AF_UNIX) sockets. It can connect in directories it can read, and bind in directories it can write. Defaults to `false`. See [UNIX-domain sockets](#unix-domain-sockets). |
 | `allowedHostPorts` | no | Host-local TCP ports the sandbox can reach. Defaults to `[ ]`. Set it to `null` to allow all host-local TCP ports. Otherwise, entries must be integers from `1` to `65535`. |
 | `publishedPorts` | no | Host TCP ports forwarded INTO the sandbox, so services the agent runs are reachable from outside. Defaults to `[ ]`. Entries are an integer port (bound to `127.0.0.1`) or `{ port = <int>; bindAddr = "<ipv4>"; }`. There is no `null` form. See [Published ports](#published-ports). |
@@ -271,6 +271,8 @@ In the attrset, a key may include a path, for example `"api.github.com/graphql" 
 Domains must be ASCII. Write an internationalized domain in its punycode form (`xn--...`): the proxy refuses a request whose host is not ASCII, and logs a warning at startup for an allowlist entry that is not, since such an entry can never match.
 
 The sandbox matches domains by suffix, so `"anthropic.com"` also matches all `*.anthropic.com` subdomains. One entry decides each request, and entries never combine: the exact domain, else the longest matching suffix, else `"*"`, else blocked. So in `{ "github.com" = [ "GET" "HEAD" "POST" ]; "*" = [ "GET" "HEAD" ]; }`, `github.com` matches its own entry and may POST, while every other domain on the internet gets GET and HEAD.
+
+A key without a port allows only 443 for HTTPS and 80 for HTTP. To reach a service on another port, put the port in the key, as in `"ollama.lan:11434" = [ "GET" "POST" ];`. That key then allows only that port, for both HTTP and HTTPS, with the same suffix, method and path rules. The `"*"` entry never grants a non-default port. Loopback and link-local addresses are still refused.
 
 To route everything through the proxy and allow everything, use `{ "*" = "*"; }`. This is useful for [deriving a network allowlist](deriving-a-network-allowlist), but it is not a restriction. The proxy warns at startup when a `"*"` entry is present, naming what it permits.
 

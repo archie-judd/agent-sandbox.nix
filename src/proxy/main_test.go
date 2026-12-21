@@ -292,7 +292,7 @@ func TestApplyFilters(t *testing.T) {
 				host = "example.com"
 			}
 			req := readRequest(t, c.raw)
-			status, reason := applyFilters(req, host, c.cfg)
+			status, reason := applyFilters(req, host, "443", true, c.cfg)
 			if status != c.status {
 				t.Errorf("applyFilters = (%d, %q), want status %d", status, reason, c.status)
 			}
@@ -304,7 +304,7 @@ func TestApplyFilters(t *testing.T) {
 // from one address, while the allowlist was applied to the CONNECT host.
 func TestApplyFiltersReportsHostMismatch(t *testing.T) {
 	req := readRequest(t, "GET /thing HTTP/1.1\r\nHost: other.example\r\n\r\n")
-	status, reason := applyFilters(req, "example.com", Config{"*": {HasBase: true, AllowAll: true}})
+	status, reason := applyFilters(req, "example.com", "443", true, Config{"*": {HasBase: true, AllowAll: true}})
 	if status != http.StatusForbidden {
 		t.Fatalf("applyFilters = (%d, %q), want 403", status, reason)
 	}
@@ -379,12 +379,12 @@ func TestHasNonASCII(t *testing.T) {
 func TestLookupPolicyFoldsOnlyASCII(t *testing.T) {
 	cfg := Config{"k.example": {HasBase: true, AllowAll: true}, "i.example": {HasBase: true, AllowAll: true}}
 	for _, host := range []string{"\u212A.example", "\u0130.example", "sub.\u212A.example"} {
-		if isDomainAllowed(host, cfg) {
+		if isDomainAllowed(host, "443", true, cfg) {
 			t.Errorf("isDomainAllowed(%q) = true, want false: it is not the allowlisted name", host)
 		}
 	}
 	for _, host := range []string{"K.EXAMPLE", "sub.K.example"} {
-		if !isDomainAllowed(host, cfg) {
+		if !isDomainAllowed(host, "443", true, cfg) {
 			t.Errorf("isDomainAllowed(%q) = false, want true: ASCII case must still fold", host)
 		}
 	}
@@ -405,7 +405,7 @@ func TestLoadConfigKeepsNonASCIIDomainUnmatched(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadConfig: %v", err)
 	}
-	if isDomainAllowed("i.example", cfg) {
+	if isDomainAllowed("i.example", "443", true, cfg) {
 		t.Error("i.example allowed: the key folded onto an ASCII name the operator never wrote")
 	}
 	if !strings.Contains(log, "punycode") {
@@ -1064,7 +1064,7 @@ func TestApplyFiltersPathRules(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			cfg := mustLoadConfig(t, configs[c.config])
 			raw := c.method + " " + c.target + " HTTP/1.1\r\nHost: " + c.host + "\r\n" + c.extra + "\r\n"
-			status, reason := applyFilters(readRequest(t, raw), c.host, cfg)
+			status, reason := applyFilters(readRequest(t, raw), c.host, "443", true, cfg)
 			if c.allow && status != 0 {
 				t.Errorf("%s %s on %s = (%d, %q), want allowed", c.method, c.target, c.host, status, reason)
 			}
@@ -1072,6 +1072,149 @@ func TestApplyFiltersPathRules(t *testing.T) {
 				t.Errorf("%s %s on %s = (%d, %q), want 403", c.method, c.target, c.host, status, reason)
 			}
 		})
+	}
+}
+
+func TestLoadConfigPortKeys(t *testing.T) {
+	cfg := mustLoadConfig(t, `{
+		"Example.com:11434": ["GET"],
+		"only.example:9443/path": ["POST"],
+		"[2606:4700:4700::1111]:8443": "*",
+		"2606:4700:4700::2222": "*"
+	}`)
+	p := cfg["example.com:11434"]
+	if p.Port != "11434" || !p.HasBase || !p.Methods["GET"] {
+		t.Errorf("port entry = %+v, want Port 11434 with GET base", p)
+	}
+	pathEntry := cfg["only.example:9443"]
+	if pathEntry.Port != "9443" || pathEntry.HasBase {
+		t.Errorf("path-only port entry = %+v, want Port 9443 and no base", pathEntry)
+	}
+	if rule, ok := pathEntry.Paths["/path"]; !ok || !rule.Methods["POST"] {
+		t.Errorf("Paths = %+v, want /path with POST", pathEntry.Paths)
+	}
+	if p := cfg["[2606:4700:4700::1111]:8443"]; p.Port != "8443" {
+		t.Errorf("IPv6 port entry = %+v, want Port 8443", p)
+	}
+	if p := cfg["2606:4700:4700::2222"]; p.Port != "" || !p.AllowAll {
+		t.Errorf("IPv6 entry = %+v, want no port and allow all", p)
+	}
+}
+
+func TestLoadConfigRejectsBadPorts(t *testing.T) {
+	for _, raw := range []string{
+		`{"a.example:0": "*"}`,
+		`{"a.example:65536": "*"}`,
+		`{"a.example:abc": "*"}`,
+		`{"a.example:": "*"}`,
+		`{"*:8443": "*"}`,
+		`{":8443": "*"}`,
+		`{"": "*"}`,
+		`{"/path": "*"}`,
+	} {
+		path := filepath.Join(t.TempDir(), "allowlist.json")
+		if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+			t.Fatalf("write config: %v", err)
+		}
+		if _, err := loadConfig(path); err == nil {
+			t.Errorf("loadConfig(%s) succeeded, want an error", raw)
+		}
+	}
+}
+
+func TestPortPolicyMatching(t *testing.T) {
+	cfg := mustLoadConfig(t, `{
+		"example.com": ["GET"],
+		"sub.example.com:8443": ["GET", "POST"],
+		"ollama.lan:11434": ["POST"],
+		"only.example:9443/path": ["GET"],
+		"*": ["GET"]
+	}`)
+	cases := []struct {
+		name   string
+		host   string
+		port   string
+		secure bool
+		allow  bool
+	}{
+		{"default HTTPS", "example.com", "443", true, true},
+		{"default HTTP", "example.com", "80", false, true},
+		{"default refuses non-default HTTPS", "example.com", "8443", true, false},
+		{"explicit port HTTPS", "sub.example.com", "8443", true, true},
+		{"explicit port HTTP", "sub.example.com", "8443", false, true},
+		{"explicit port suffix", "other.sub.example.com", "8443", true, true},
+		{"explicit port wrong port", "ollama.lan", "443", true, false},
+		{"wrong port falls through to shorter entry", "sub.example.com", "443", true, true},
+		{"explicit path-only host", "only.example", "9443", true, true},
+		{"wildcard HTTPS", "unlisted.test", "443", true, true},
+		{"wildcard HTTP", "unlisted.test", "80", false, true},
+		{"wildcard refuses non-default", "unlisted.test", "11434", false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := isDomainAllowed(c.host, c.port, c.secure, cfg); got != c.allow {
+				t.Errorf("isDomainAllowed(%q, %q, %v) = %v, want %v", c.host, c.port, c.secure, got, c.allow)
+			}
+		})
+	}
+
+	filters := []struct {
+		name   string
+		cfg    Config
+		host   string
+		port   string
+		secure bool
+		raw    string
+		status int
+	}{
+		{"default port allows GET", cfg, "example.com", "443", true, "GET / HTTP/1.1\r\nHost: example.com\r\n\r\n", 0},
+		{"default port refuses POST", cfg, "example.com", "443", true, "POST / HTTP/1.1\r\nHost: example.com\r\nContent-Length: 0\r\n\r\n", http.StatusForbidden},
+		{"explicit port allows POST", cfg, "ollama.lan", "11434", false, "POST /api/generate HTTP/1.1\r\nHost: ollama.lan:11434\r\nContent-Length: 0\r\n\r\n", 0},
+		{"explicit port refuses other method", cfg, "ollama.lan", "11434", false, "GET / HTTP/1.1\r\nHost: ollama.lan:11434\r\n\r\n", http.StatusForbidden},
+		{"explicit path rule allows its path", cfg, "only.example", "9443", true, "GET /path HTTP/1.1\r\nHost: only.example:9443\r\n\r\n", 0},
+		{"explicit path rule refuses other path", cfg, "only.example", "9443", true, "GET /other HTTP/1.1\r\nHost: only.example:9443\r\n\r\n", http.StatusForbidden},
+		{"explicit path rule refuses wrong method", cfg, "only.example", "9443", true, "POST /path HTTP/1.1\r\nHost: only.example:9443\r\nContent-Length: 0\r\n\r\n", http.StatusForbidden},
+		{"wildcard does not allow non-default port", cfg, "unlisted.test", "11434", false, "GET / HTTP/1.1\r\nHost: unlisted.test:11434\r\n\r\n", http.StatusForbidden},
+	}
+	for _, c := range filters {
+		t.Run(c.name, func(t *testing.T) {
+			status, reason := applyFilters(readRequest(t, c.raw), c.host, c.port, c.secure, c.cfg)
+			if status != c.status {
+				t.Errorf("applyFilters = (%d, %q), want status %d", status, reason, c.status)
+			}
+		})
+	}
+}
+
+func TestHandleAllowsExplicitPlaintextPort(t *testing.T) {
+	upstream, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen upstream: %v", err)
+	}
+	defer upstream.Close()
+	go func() {
+		conn, err := upstream.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		http.ReadRequest(bufio.NewReader(conn))
+		fmt.Fprintf(conn, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+	}()
+
+	cfg := mustLoadConfig(t, `{"example.com:11434": ["GET"]}`)
+	client, server := net.Pipe()
+	defer client.Close()
+	go handle(server, cfg, nil, Redirects{"example.com": upstream.Addr().String()}, Credentials{})
+
+	client.SetDeadline(time.Now().Add(10 * time.Second))
+	go fmt.Fprint(client, "GET http://example.com:11434/ HTTP/1.1\r\nHost: example.com:11434\r\n\r\n")
+	status, err := bufio.NewReader(client).ReadString('\n')
+	if err != nil {
+		t.Fatalf("read response: %v", err)
+	}
+	if !strings.HasPrefix(status, "HTTP/1.1 204") {
+		t.Errorf("response = %q, want 204", status)
 	}
 }
 
@@ -1129,7 +1272,7 @@ func TestIsDomainAllowedForPathOnlyHost(t *testing.T) {
 		{"gist.github.com", true},
 	}
 	for _, c := range cases {
-		if got := isDomainAllowed(c.host, cfg); got != c.allow {
+		if got := isDomainAllowed(c.host, "443", true, cfg); got != c.allow {
 			t.Errorf("isDomainAllowed(%q) = %v, want %v", c.host, got, c.allow)
 		}
 	}
@@ -1278,9 +1421,15 @@ func TestLogBlocked(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			req := readRequest(t, c.raw)
+			port := "80"
+			secure := false
+			if req.Method == http.MethodConnect {
+				port = "443"
+				secure = true
+			}
 			reason := "domain not allowed"
-			if isDomainAllowed(c.host, cfg) {
-				status, r := applyFilters(req, c.host, cfg)
+			if isDomainAllowed(c.host, port, secure, cfg) {
+				status, r := applyFilters(req, c.host, port, secure, cfg)
 				if status != http.StatusForbidden {
 					t.Fatalf("applyFilters = (%d, %q), want 403", status, r)
 				}

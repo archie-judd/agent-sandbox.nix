@@ -146,7 +146,22 @@ let
           builtins.attrNames allowedDomains
         else
           [ ];
-      domainHosts = map (key: lower (builtins.head (builtins.split "/" key))) domainKeys;
+      domainHosts = map (
+        key:
+        let
+          withoutPath = builtins.head (builtins.split "/" key);
+          bracketed = builtins.match "[[]([^]]+)]:[0-9]+" withoutPath;
+          plain = builtins.match "([^:]+):[0-9]+" withoutPath;
+          host =
+            if bracketed != null then
+              builtins.head bracketed
+            else if plain != null then
+              builtins.head plain
+            else
+              withoutPath;
+        in
+        lower host
+      ) domainKeys;
       hostAllowed =
         host:
         builtins.any (

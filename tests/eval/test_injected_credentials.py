@@ -227,6 +227,18 @@ def test_a_host_in_two_credentials_is_rejected() -> None:
     )
 
 
+def test_a_port_on_an_allowed_domain_key_still_matches_its_host() -> None:
+    result = nix_eval(
+        allowed_domains={"example.test:8443": "*"},
+        injected_credentials={"TOKEN": _credential(**{"example.test": {"scheme": "bearer"}})},
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["injected_credentials"]["TOKEN"]["hosts"] == {
+        "example.test": [{"scheme": "bearer", "username": None, "header": None}]
+    }
+
+
 @pytest.mark.parametrize(
     "host",
     [
