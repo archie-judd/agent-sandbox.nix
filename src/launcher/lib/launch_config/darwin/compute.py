@@ -457,8 +457,12 @@ def compute_launch_config(
         else (spec.cacert_bundle, session.session_dir / CA_CERT)
     )
 
-    if session.proxy is None or session.java_truststore is None:
-        append_env: tuple[str, ...] = ()
+    if session.proxy is None:
+        append_env: tuple[str, ...] = (
+            "JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true",
+        )
+    elif session.java_truststore is None:
+        append_env = ()
     else:
         append_env = get_java_proxy_env(
             PROXY_LISTEN_HOST,
