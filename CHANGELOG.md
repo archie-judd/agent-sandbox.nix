@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.3.0](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.2.1...v6.3.0) (2026-12-22)
+
+
+### Features
+
+* symlinkScanExcludes ([#274](https://github.com/archie-judd/agent-sandbox.nix/issues/274)) ([d916b4b](https://github.com/archie-judd/agent-sandbox.nix/commit/d916b4b3a34a5571554b7a161573d50c31e31de1))
+
 ## [6.2.1](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.2.0...v6.2.1) (2026-12-21)
 
 
