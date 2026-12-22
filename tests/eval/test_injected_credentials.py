@@ -39,6 +39,7 @@ def test_accepted_credentials_reach_the_spec_without_the_secret() -> None:
     assert json.loads(result.stdout)["injected_credentials"] == {
         "GH_TOKEN": {
             "placeholder": "dummy",
+            "refresh": None,
             "hosts": {
                 "api.github.com": [{"scheme": "bearer", "username": None, "header": None}],
                 "github.com": [{"scheme": "basic", "username": "x-access-token", "header": None}],
@@ -46,12 +47,14 @@ def test_accepted_credentials_reach_the_spec_without_the_secret() -> None:
         },
         "GITLAB_TOKEN": {
             "placeholder": "dummy",
+            "refresh": None,
             "hosts": {
                 "gitlab.test": [{"scheme": "header", "username": None, "header": "PRIVATE-TOKEN"}],
             },
         },
         "AWS_SECRET_ACCESS_KEY": {
             "placeholder": "dummy",
+            "refresh": None,
             "hosts": {
                 "s3.eu-west-2.amazonaws.com": [{"scheme": "aws-sigv4", "username": None, "header": None}],
             },
@@ -119,6 +122,46 @@ def test_unrestricted_network_is_rejected() -> None:
 
     assert result.returncode != 0
     assert "injectedCredentials requires allowedDomains" in result.stderr
+
+
+def test_refresh_seconds_puts_the_secret_expression_in_the_spec() -> None:
+    result = nix_eval(
+        allowed_domains=["github.com"],
+        injected_credentials={
+            "GH_TOKEN": _credential(**{"api.github.com": {"scheme": "bearer"}})
+            | {"secret": "$(mint-token)", "refreshSeconds": 600},
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["injected_credentials"]["GH_TOKEN"]["refresh"] == {
+        "seconds": 600,
+        # Quoted as the env fragment quotes it for declare_secret.
+        "secret": '"$(mint-token)"',
+    }
+
+
+@pytest.mark.parametrize(
+    "seconds",
+    [
+        pytest.param(0, id="zero"),
+        pytest.param(-1, id="negative"),
+        pytest.param("600", id="string"),
+        pytest.param(1.5, id="float"),
+        pytest.param(True, id="bool"),
+    ],
+)
+def test_an_invalid_refresh_seconds_is_rejected(seconds: object) -> None:
+    result = nix_eval(
+        allowed_domains=["example.test"],
+        injected_credentials={
+            "TOKEN": _credential(**{"example.test": {"scheme": "bearer"}}) | {"refreshSeconds": seconds}
+        },
+    )
+
+    assert result.returncode != 0
+    assert "refreshSeconds = <positive int>, optional;" in result.stderr
+    assert 'Invalid: ["TOKEN"]' in result.stderr
 
 
 def test_a_name_that_is_not_an_env_var_is_rejected() -> None:

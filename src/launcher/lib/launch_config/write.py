@@ -12,6 +12,7 @@ from launcher.lib.constants import (
     CA_BUNDLE,
     CLEANUP,
     CLEANUP_IF_EMPTY,
+    CREDENTIAL_REFRESHER_PID,
     NETWORK,
     PASSWD,
     PROXY_PID,
@@ -117,6 +118,10 @@ def _write_common(config: SandboxLaunchConfig, session: SessionState) -> None:
 
     if session.proxy is not None:
         (session_dir / PROXY_PID).write_text(f"{session.proxy.pid}\n", encoding="utf-8")
+        if session.proxy.refresher_pid is not None:
+            (session_dir / CREDENTIAL_REFRESHER_PID).write_text(
+                f"{session.proxy.refresher_pid}\n", encoding="utf-8"
+            )
 
 
 def write_launch_config_linux(

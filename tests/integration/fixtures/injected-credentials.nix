@@ -1,4 +1,4 @@
-{ httpbinPort ? "18918", hostEntry ? { scheme = "bearer"; }, pkgs ? import ../../pinned-nixpkgs.nix { } }:
+{ httpbinPort ? "18918", hostEntry ? { scheme = "bearer"; }, secret ? "$SANDBOX_TEST_SECRET", refreshSeconds ? null, pkgs ? import ../../pinned-nixpkgs.nix { } }:
 let
   sandbox = import ../../../default.nix { pkgs = pkgs; };
 in
@@ -15,11 +15,12 @@ sandbox.mkSandbox {
   };
   injectedCredentials = {
     TEST_TOKEN = {
-      secret = "$SANDBOX_TEST_SECRET";
+      secret = secret;
       placeholder = "placeholder-value";
       hosts = {
         "httpbin.test" = hostEntry;
       };
-    };
+    }
+    // pkgs.lib.optionalAttrs (refreshSeconds != null) { refreshSeconds = refreshSeconds; };
   };
 }

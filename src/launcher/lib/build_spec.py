@@ -45,9 +45,22 @@ class CredentialHostSpec:
 
 
 @dataclass(frozen=True, kw_only=True)
+class CredentialRefreshSpec:
+    seconds: int
+    # The secret's shell expression, quoted as launch.sh's declare_secret
+    # receives it. Not itself secret: the env fragment carries it in the store.
+    secret: str
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> Self:
+        return cls(seconds=int(data["seconds"]), secret=data["secret"])
+
+
+@dataclass(frozen=True, kw_only=True)
 class InjectedCredentialSpec:
     placeholder: str
     hosts: Mapping[str, tuple[CredentialHostSpec, ...]]
+    refresh: CredentialRefreshSpec | None = None
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> Self:
@@ -55,7 +68,12 @@ class InjectedCredentialSpec:
             host: tuple(CredentialHostSpec.from_dict(entry) for entry in entries)
             for host, entries in data["hosts"].items()
         }
-        return cls(placeholder=data["placeholder"], hosts=hosts)
+        refresh = data["refresh"]
+        return cls(
+            placeholder=data["placeholder"],
+            hosts=hosts,
+            refresh=None if refresh is None else CredentialRefreshSpec.from_dict(refresh),
+        )
 
 
 @dataclass(frozen=True, kw_only=True)

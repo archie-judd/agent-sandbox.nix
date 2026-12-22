@@ -161,6 +161,16 @@ let
           header = entry.header or null;
         }) (pkgs.lib.toList entries)
       ) credential.hosts;
+      # The expression goes in quoted as mkEnvFragment quotes it for
+      # declare_secret, so the refresher evaluates the expression launch.sh did.
+      refresh =
+        if credential ? refreshSeconds then
+          {
+            seconds = credential.refreshSeconds;
+            secret = builtins.toJSON credential.secret;
+          }
+        else
+          null;
     }) injectedCredentials;
     dependencies = dependencies;
   }

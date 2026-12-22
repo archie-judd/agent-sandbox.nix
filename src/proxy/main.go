@@ -459,13 +459,12 @@ func isDomainAllowed(host, port string, secure bool, cfg Config) bool {
 	return ok && portMatches(p.Port, port, secure)
 }
 
-func readCredentials(r io.Reader) (Credentials, error) {
-	data, err := io.ReadAll(r)
-	if err != nil {
-		return nil, err
-	}
+// readCredentials decodes one credentials document. The launcher writes the
+// first before the proxy reports its port, and writes another, complete,
+// each time a refreshSeconds credential changes.
+func readCredentials(dec *json.Decoder) (Credentials, error) {
 	var raw Credentials
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err := dec.Decode(&raw); err != nil {
 		return nil, err
 	}
 	credentials := make(Credentials, len(raw))
@@ -473,6 +472,48 @@ func readCredentials(r io.Reader) (Credentials, error) {
 		credentials[normaliseHost(host)] = credential
 	}
 	return credentials, nil
+}
+
+func credentialHosts(credentials Credentials) string {
+	hosts := make([]string, 0, len(credentials))
+	for host := range credentials {
+		hosts = append(hosts, host)
+	}
+	sort.Strings(hosts)
+	return strings.Join(hosts, ", ")
+}
+
+// CredentialStore is read on every request rather than once per connection,
+// so a refreshed token reaches keep-alive tunnels already open.
+type CredentialStore struct {
+	current atomic.Pointer[Credentials]
+}
+
+func newCredentialStore(credentials Credentials) *CredentialStore {
+	store := &CredentialStore{}
+	store.current.Store(&credentials)
+	return store
+}
+
+func (s *CredentialStore) Load() Credentials {
+	return *s.current.Load()
+}
+
+// watchCredentials swaps in each further document until stdin closes. A
+// malformed document stops it, and the last good map stays in force: a
+// half-applied update could pair one host's new token with another's old.
+func watchCredentials(dec *json.Decoder, store *CredentialStore) {
+	for {
+		credentials, err := readCredentials(dec)
+		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				fmt.Fprintf(os.Stderr, "%s stopped reading credential updates: %v\n", time.Now().Format(time.RFC3339), err)
+			}
+			return
+		}
+		store.current.Store(&credentials)
+		fmt.Fprintf(os.Stderr, "%s updated credentials for: %s\n", time.Now().Format(time.RFC3339), credentialHosts(credentials))
+	}
 }
 
 // lookupCredential matches the host exactly, or against a pattern whose "*"
@@ -870,19 +911,19 @@ func main() {
 		os.Exit(1)
 	}
 
-	credentials, err := readCredentials(os.Stdin)
+	// Decoded document by document, not read to EOF: when a credential
+	// refreshes, the launcher keeps stdin open for the whole session.
+	dec := json.NewDecoder(os.Stdin)
+	initial, err := readCredentials(dec)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "read credentials:", err)
 		os.Exit(1)
 	}
-	if len(credentials) > 0 {
-		hosts := make([]string, 0, len(credentials))
-		for host := range credentials {
-			hosts = append(hosts, host)
-		}
-		sort.Strings(hosts)
-		fmt.Fprintf(os.Stderr, "injecting credentials for: %s\n", strings.Join(hosts, ", "))
+	if len(initial) > 0 {
+		fmt.Fprintf(os.Stderr, "injecting credentials for: %s\n", credentialHosts(initial))
 	}
+	credentials := newCredentialStore(initial)
+	go watchCredentials(dec, credentials)
 
 	ca, err := newCertAuthority()
 	if err != nil {
@@ -909,7 +950,7 @@ func main() {
 	serve(ln, cfg, ca, redirects, credentials)
 }
 
-func serve(ln net.Listener, cfg Config, ca *certAuthority, redirects Redirects, credentials Credentials) {
+func serve(ln net.Listener, cfg Config, ca *certAuthority, redirects Redirects, credentials *CredentialStore) {
 	conns := make(chan struct{}, maxConns)
 	var retryDelay time.Duration
 	for {
@@ -949,7 +990,7 @@ func serve(ln net.Listener, cfg Config, ca *certAuthority, redirects Redirects, 
 	}
 }
 
-func handle(conn net.Conn, cfg Config, ca *certAuthority, redirects Redirects, credentials Credentials) {
+func handle(conn net.Conn, cfg Config, ca *certAuthority, redirects Redirects, credentials *CredentialStore) {
 	defer conn.Close()
 	hlr := &headerLimitReader{r: conn}
 	br := bufio.NewReader(hlr)
@@ -1062,7 +1103,7 @@ func handle(conn net.Conn, cfg Config, ca *certAuthority, redirects Redirects, c
 	}
 }
 
-func handleMITM(clientConn net.Conn, host, hostPort string, cfg Config, ca *certAuthority, redirects Redirects, credentials Credentials) {
+func handleMITM(clientConn net.Conn, host, hostPort string, cfg Config, ca *certAuthority, redirects Redirects, credentials *CredentialStore) {
 	tunnelPort := portOf(hostPort)
 	if tunnelPort == "" {
 		tunnelPort = "443"
@@ -1145,7 +1186,7 @@ func handleMITM(clientConn net.Conn, host, hostPort string, cfg Config, ca *cert
 			return
 		}
 		logAllowed(req, host)
-		hostCredentials, _ := lookupCredential(credentials, host)
+		hostCredentials, _ := lookupCredential(credentials.Load(), host)
 		for _, credential := range hostCredentials {
 			if credential.Scheme == "aws-sigv4" {
 				if err := resignSigV4(req, credential.Value); err != nil {

@@ -13,7 +13,8 @@ APPEND_ENV=()
 UNRESOLVED=()
 
 # The declared env values and secrets are runtime shell expressions; they
-# expand here. The env values are written below, 0600, and sourced inside the
+# expand here (a refreshSeconds secret expands again later, in
+# launcher.refresh_credentials). The env values are written below, 0600, and sourced inside the
 # sandbox, so they never appear in argv. They never enter Python; the secrets
 # pass through it, on a separate descriptor, to reach the proxy. The
 # expansion runs inside a command substitution so that `set -u` on an unset variable kills only the subshell,

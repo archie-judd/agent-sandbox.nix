@@ -8,7 +8,13 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from launcher.lib.constants import CLEANUP, CLEANUP_IF_EMPTY, LAUNCH_LOG, PROXY_PID
+from launcher.lib.constants import (
+    CLEANUP,
+    CLEANUP_IF_EMPTY,
+    CREDENTIAL_REFRESHER_PID,
+    LAUNCH_LOG,
+    PROXY_PID,
+)
 from launcher.lib.launch_log import write_sandbox_exit
 
 
@@ -20,15 +26,20 @@ def _read_nul(path: Path) -> list[Path]:
     return [Path(entry.decode()) for entry in raw.split(b"\0") if entry]
 
 
-def _kill_proxy(session_dir: Path) -> None:
+def _kill_pid_file(path: Path) -> None:
     try:
-        pid = int((session_dir / PROXY_PID).read_text(encoding="utf-8").strip())
+        pid = int(path.read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
         return
     try:
         os.kill(pid, signal.SIGKILL)
     except OSError:
         pass
+
+
+def _kill_proxy(session_dir: Path) -> None:
+    _kill_pid_file(session_dir / PROXY_PID)
+    _kill_pid_file(session_dir / CREDENTIAL_REFRESHER_PID)
 
 
 def cleanup_launch(session_dir: Path, exit_status: int | None, now: datetime) -> None:

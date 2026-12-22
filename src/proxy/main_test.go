@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -514,7 +515,7 @@ func TestWebSocketTunnel(t *testing.T) {
 		if err != nil {
 			return
 		}
-		handle(conn, wildcardPolicy, ca, redirects, Credentials{})
+		handle(conn, wildcardPolicy, ca, redirects, newCredentialStore(Credentials{}))
 	}()
 
 	conn, err := net.Dial("tcp", proxyLn.Addr().String())
@@ -727,7 +728,7 @@ func TestHandleRejectsOversizedHeader(t *testing.T) {
 	}
 	client, server := net.Pipe()
 	defer client.Close()
-	go handle(server, wildcardPolicy, ca, Redirects{}, Credentials{})
+	go handle(server, wildcardPolicy, ca, Redirects{}, newCredentialStore(Credentials{}))
 
 	client.SetDeadline(time.Now().Add(10 * time.Second))
 	go func() {
@@ -769,7 +770,7 @@ func TestHandleRefusesNonASCIIHost(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				handle(server, Config{"k.example": {HasBase: true, AllowAll: true}}, ca, Redirects{}, Credentials{})
+				handle(server, Config{"k.example": {HasBase: true, AllowAll: true}}, ca, Redirects{}, newCredentialStore(Credentials{}))
 			}()
 
 			client.SetDeadline(time.Now().Add(10 * time.Second))
@@ -805,7 +806,7 @@ func TestHandleMITMDeadlinesClientHandshake(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		handle(server, wildcardPolicy, ca, Redirects{}, Credentials{})
+		handle(server, wildcardPolicy, ca, Redirects{}, newCredentialStore(Credentials{}))
 	}()
 
 	client.SetDeadline(time.Now().Add(10 * time.Second))
@@ -874,7 +875,7 @@ func TestServeLogsAcceptBackoffOnce(t *testing.T) {
 		<-stop
 		return nil, errors.New("listener stopped")
 	}}
-	go serve(ln, wildcardPolicy, nil, Redirects{}, Credentials{})
+	go serve(ln, wildcardPolicy, nil, Redirects{}, newCredentialStore(Credentials{}))
 
 	select {
 	case <-reached:
@@ -942,7 +943,7 @@ func TestServeRefusesBeyondMaxConns(t *testing.T) {
 			return nil, errors.New("listener stopped")
 		}
 	}}
-	go serve(ln, wildcardPolicy, ca, Redirects{}, Credentials{})
+	go serve(ln, wildcardPolicy, ca, Redirects{}, newCredentialStore(Credentials{}))
 
 	refusedClient.SetDeadline(time.Now().Add(10 * time.Second))
 	status, err := bufio.NewReader(refusedClient).ReadString('\n')
@@ -1205,7 +1206,7 @@ func TestHandleAllowsExplicitPlaintextPort(t *testing.T) {
 	cfg := mustLoadConfig(t, `{"example.com:11434": ["GET"]}`)
 	client, server := net.Pipe()
 	defer client.Close()
-	go handle(server, cfg, nil, Redirects{"example.com": upstream.Addr().String()}, Credentials{})
+	go handle(server, cfg, nil, Redirects{"example.com": upstream.Addr().String()}, newCredentialStore(Credentials{}))
 
 	client.SetDeadline(time.Now().Add(10 * time.Second))
 	go fmt.Fprint(client, "GET http://example.com:11434/ HTTP/1.1\r\nHost: example.com:11434\r\n\r\n")
@@ -1445,7 +1446,7 @@ func TestLogBlocked(t *testing.T) {
 }
 
 func TestReadCredentials(t *testing.T) {
-	got, err := readCredentials(strings.NewReader(`{"API.Example.com.": [{"header": "Authorization", "value": "Bearer real"}]}`))
+	got, err := readCredentials(json.NewDecoder(strings.NewReader(`{"API.Example.com.": [{"header": "Authorization", "value": "Bearer real"}]}`)))
 	if err != nil {
 		t.Fatalf("readCredentials: %v", err)
 	}
@@ -1455,8 +1456,146 @@ func TestReadCredentials(t *testing.T) {
 	}
 
 	for _, input := range []string{"", "not json", `["api.example.com"]`} {
-		if _, err := readCredentials(strings.NewReader(input)); err == nil {
+		if _, err := readCredentials(json.NewDecoder(strings.NewReader(input))); err == nil {
 			t.Errorf("readCredentials(%q) succeeded, want an error", input)
+		}
+	}
+}
+
+func bearerFor(store *CredentialStore, host string) string {
+	credentials, _ := lookupCredential(store.Load(), host)
+	if len(credentials) != 1 {
+		return ""
+	}
+	return credentials[0].Value
+}
+
+func TestWatchCredentialsSwapsInEachDocument(t *testing.T) {
+	cases := []struct {
+		name    string
+		closing string
+		wantLog string
+	}{
+		{name: "EOF keeps the last map", closing: ""},
+		{name: "a malformed document keeps the last map", closing: "not json", wantLog: "stopped reading credential updates"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r, w := io.Pipe()
+			defer r.Close()
+			go fmt.Fprint(w, `{"api.example.com": [{"header": "Authorization", "value": "Bearer old"}]}`)
+			dec := json.NewDecoder(r)
+			initial, err := readCredentials(dec)
+			if err != nil {
+				t.Fatalf("readCredentials: %v", err)
+			}
+			store := newCredentialStore(initial)
+			stderr := captureStderr(t)
+			done := make(chan struct{})
+			go func() {
+				watchCredentials(dec, store)
+				close(done)
+			}()
+
+			fmt.Fprint(w, "\n"+`{"API.Example.com": [{"header": "Authorization", "value": "Bearer new"}]}`+"\n")
+			deadline := time.Now().Add(5 * time.Second)
+			for bearerFor(store, "api.example.com") != "Bearer new" {
+				if time.Now().After(deadline) {
+					t.Fatalf("credential = %q, want the second document's", bearerFor(store, "api.example.com"))
+				}
+				time.Sleep(time.Millisecond)
+			}
+
+			fmt.Fprint(w, c.closing)
+			w.Close()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("watchCredentials did not return")
+			}
+			if got := bearerFor(store, "api.example.com"); got != "Bearer new" {
+				t.Errorf("credential after %q = %q, want the last good document's", c.closing, got)
+			}
+			log := stderr()
+			if strings.Contains(log, "Bearer") {
+				t.Errorf("stderr = %q, want no credential value", log)
+			}
+			if !strings.Contains(log, "updated credentials for: api.example.com") {
+				t.Errorf("stderr = %q, want the update logged by host", log)
+			}
+			if c.wantLog != "" && !strings.Contains(log, c.wantLog) {
+				t.Errorf("stderr = %q, want it to contain %q", log, c.wantLog)
+			}
+			if c.wantLog == "" && strings.Contains(log, "stopped") {
+				t.Errorf("stderr = %q, want EOF to end the watch quietly", log)
+			}
+		})
+	}
+}
+
+func TestHandleMITMUsesTheCurrentCredentialOnAKeptAliveConnection(t *testing.T) {
+	upstream, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen upstream: %v", err)
+	}
+	defer upstream.Close()
+	seen := make(chan string, 2)
+	go func() {
+		conn, err := upstream.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		br := bufio.NewReader(conn)
+		for {
+			req, err := http.ReadRequest(br)
+			if err != nil {
+				return
+			}
+			seen <- req.Header.Get("Authorization")
+			fmt.Fprintf(conn, "HTTP/1.1 204 No Content\r\n\r\n")
+		}
+	}()
+
+	ca, err := newCertAuthority()
+	if err != nil {
+		t.Fatalf("new cert authority: %v", err)
+	}
+	store := newCredentialStore(Credentials{"example.com": {{Header: "Authorization", Value: "Bearer old"}}})
+	client, server := net.Pipe()
+	defer client.Close()
+	go handle(server, wildcardPolicy, ca, Redirects{"example.com": upstream.Addr().String()}, store)
+	client.SetDeadline(time.Now().Add(10 * time.Second))
+
+	fmt.Fprintf(client, "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
+	br := bufio.NewReader(client)
+	if status, err := br.ReadString('\n'); err != nil || !strings.HasPrefix(status, "HTTP/1.1 200") {
+		t.Fatalf("CONNECT response = %q, err = %v", status, err)
+	}
+	if _, err := br.ReadString('\n'); err != nil {
+		t.Fatalf("read CONNECT header terminator: %v", err)
+	}
+	tlsConn := tls.Client(client, &tls.Config{ServerName: "example.com", InsecureSkipVerify: true})
+	tlsBuf := bufio.NewReader(tlsConn)
+
+	for _, want := range []string{"Bearer old", "Bearer new"} {
+		if want == "Bearer new" {
+			fresh := Credentials{"example.com": {{Header: "Authorization", Value: "Bearer new"}}}
+			store.current.Store(&fresh)
+		}
+		fmt.Fprintf(tlsConn, "GET / HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer placeholder\r\n\r\n")
+		resp, err := http.ReadResponse(tlsBuf, nil)
+		if err != nil {
+			t.Fatalf("read response: %v", err)
+		}
+		resp.Body.Close()
+		select {
+		case got := <-seen:
+			if got != want {
+				t.Errorf("upstream Authorization = %q, want %q", got, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("upstream received no request")
 		}
 	}
 }
@@ -1551,7 +1690,7 @@ func TestHandleMITMInjectsCredentials(t *testing.T) {
 				if err != nil {
 					return
 				}
-				handle(conn, policy, ca, redirects, credentials)
+				handle(conn, policy, ca, redirects, newCredentialStore(credentials))
 			}()
 
 			conn, err := net.Dial("tcp", proxyLn.Addr().String())

@@ -97,7 +97,10 @@ def _print_warnings(warnings: tuple[str, ...]) -> None:
 
 
 def _prepare_launch_linux(
-    spec: SandboxBuildSpecLinux, session_dir: Path, secrets: Mapping[str, str]
+    spec: SandboxBuildSpecLinux,
+    session_dir: Path,
+    secrets: Mapping[str, str],
+    spec_path: Path,
 ) -> Path:
     host = read_host_state_linux(spec)
     _refuse_launch(session_dir, get_launch_refusals(spec, host))
@@ -105,7 +108,7 @@ def _prepare_launch_linux(
     host = replace(host, masked=tuple(m for m in host.masked if m not in unexposed))
 
     with ExitStack() as stack:
-        proxy = create_proxy_state(spec, session_dir, secrets)
+        proxy = create_proxy_state(spec, session_dir, secrets, spec_path)
         stack.callback(kill_proxy, proxy)
 
         nss_db = create_nss_db(spec, session_dir)
@@ -137,7 +140,10 @@ def _prepare_launch_linux(
 
 
 def _prepare_launch_darwin(
-    spec: SandboxBuildSpecDarwin, session_dir: Path, secrets: Mapping[str, str]
+    spec: SandboxBuildSpecDarwin,
+    session_dir: Path,
+    secrets: Mapping[str, str],
+    spec_path: Path,
 ) -> Path:
     host = read_host_state_darwin(spec)
     _refuse_launch(session_dir, get_launch_refusals(spec, host))
@@ -149,7 +155,7 @@ def _prepare_launch_darwin(
         stack.callback(remove_sandbox_dir, sandbox_home)
         sandbox_tmpdir = create_darwin_sandbox_tmpdir(session_dir)
         stack.callback(remove_sandbox_dir, sandbox_tmpdir)
-        proxy = create_proxy_state(spec, session_dir, secrets)
+        proxy = create_proxy_state(spec, session_dir, secrets, spec_path)
         stack.callback(kill_proxy, proxy)
 
         java_truststore = create_java_truststore(spec, session_dir, sandbox_tmpdir)
@@ -193,9 +199,9 @@ def prepare_launch(spec_path: Path, now: datetime) -> Path:
     try:
         match spec:
             case SandboxBuildSpecLinux():
-                return _prepare_launch_linux(spec, session_dir, secrets)
+                return _prepare_launch_linux(spec, session_dir, secrets, spec_path)
             case SandboxBuildSpecDarwin():
-                return _prepare_launch_darwin(spec, session_dir, secrets)
+                return _prepare_launch_darwin(spec, session_dir, secrets, spec_path)
             case _:
                 assert_never(spec)
     except (Exception, KeyboardInterrupt) as error:

@@ -1,5 +1,5 @@
 import base64
-from typing import BinaryIO, Mapping, assert_never
+from typing import IO, BinaryIO, Mapping, assert_never
 
 from launcher.lib.build_spec import CredentialHostSpec, InjectedCredentialSpec
 from launcher.lib.constants import ERROR_PREFIX
@@ -13,6 +13,12 @@ def read_secrets(stream: BinaryIO) -> dict[str, str]:
         name, _, value = entry.decode("utf-8").partition("=")
         secrets[name] = value
     return secrets
+
+
+def write_secrets(stream: IO[bytes], secrets: Mapping[str, str]) -> None:
+    """The format read_secrets reads, which launch.sh writes."""
+    for name, value in secrets.items():
+        stream.write(f"{name}={value}".encode("utf-8") + b"\0")
 
 
 def build_proxy_credentials(

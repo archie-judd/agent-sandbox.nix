@@ -1,5 +1,6 @@
 import threading
 from collections.abc import Iterator
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -73,6 +74,41 @@ def test_a_host_with_several_schemes_gets_every_header(
     )
 
     assert result.stdout.splitlines() == ["Bearer real-secret", "real-secret"], result.stderr
+
+
+def test_a_refreshed_secret_reaches_the_proxy_mid_session(
+    build_sandbox: BuildSandbox, launch: Launch, echo_server: None, tmp_path: Path
+) -> None:
+    # Each evaluation on the host mints the next token, as a GitHub App
+    # installation token command would.
+    counter = tmp_path / "counter"
+    counter.write_text("0")
+    mint = tmp_path / "mint-token"
+    mint.write_text(
+        '#!/bin/sh\nn=$(( $(cat "$SANDBOX_TEST_COUNTER") + 1 ))\n'
+        'echo "$n" > "$SANDBOX_TEST_COUNTER"\nprintf "token-%s\\n" "$n"\n'
+    )
+    mint.chmod(0o755)
+    binary = build_sandbox(
+        "injected-credentials",
+        {
+            "httpbinPort": str(HTTPBIN_PORT),
+            "secret": "$($SANDBOX_TEST_MINT)",
+            "refreshSeconds": 1,
+        },
+    )
+    # The client sends the placeholder from its environment, as gh or curl would.
+    request = 'curl -s --max-time 10 -H "Authorization: Bearer $TEST_TOKEN" https://httpbin.test/'
+
+    result = launch(
+        binary,
+        f"{request}; sleep 3; {request}",
+        env={"SANDBOX_TEST_MINT": str(mint), "SANDBOX_TEST_COUNTER": str(counter)},
+    )
+
+    first, second = result.stdout.splitlines()
+    assert first == "Bearer token-1", result.stderr
+    assert second.startswith("Bearer token-") and second != first, result.stderr
 
 
 def test_an_unresolved_secret_is_reported_by_attribute(

@@ -105,7 +105,7 @@ def test_the_proxy_receives_the_credentials_on_stdin(tmp_path: Path) -> None:
     }
     spec = dataclasses.replace(make_spec_linux(), proxy=proxy, injected_credentials=injected)
 
-    state = create_proxy_state(spec, tmp_path, {"GH_TOKEN": "real"})
+    state = create_proxy_state(spec, tmp_path, {"GH_TOKEN": "real"}, tmp_path / "spec.json")
     kill_proxy(state)
 
     assert state is not None and state.port == 1234

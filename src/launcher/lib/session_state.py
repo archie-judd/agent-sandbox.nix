@@ -5,11 +5,12 @@ import select
 import shutil
 import signal
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Mapping
+from typing import IO, Mapping
 
 from launcher.lib.build_spec import (
     ProxySpec,
@@ -31,7 +32,7 @@ from launcher.lib.constants import (
     SESSION_RETENTION,
     LAUNCH_PID,
 )
-from launcher.lib.credentials import build_proxy_credentials
+from launcher.lib.credentials import build_proxy_credentials, write_secrets
 
 # Deliberately undocumented; used by the test suite. XDG_STATE_HOME is the
 # supported knob.
@@ -53,6 +54,8 @@ SANDBOX_TMPDIR_NAME = "tmp"
 class ProxyState:
     port: int
     pid: int
+    # Set only when an injected credential has refreshSeconds.
+    refresher_pid: int | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -228,37 +231,89 @@ def _read_proxy_port(process: subprocess.Popen[str], session_dir: Path) -> int:
     return int(reported)
 
 
+def _start_credential_refresher(
+    spec_path: Path, session_dir: Path, proxy_stdin: IO[str], secrets: Mapping[str, str]
+) -> subprocess.Popen[bytes]:
+    # Its stdout is the proxy's stdin, so this pipe stays open for the
+    # session; prepare's own copy is closed by the caller. Nothing of it may
+    # reach prepare's stdout, which launch.sh reads to EOF. The environment is
+    # inherited because the secret expressions read it, as they did in
+    # launch.sh.
+    log = (session_dir / PROXY_LOG).open("a", encoding="utf-8")
+    argv = [
+        sys.executable,
+        "-P",
+        "-s",
+        "-S",
+        "-m",
+        "launcher.refresh_credentials",
+        str(spec_path),
+    ]
+    process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=proxy_stdin, stderr=log)
+    try:
+        if process.stdin is None:
+            raise SystemExit(f"{ERROR_PREFIX} credential refresher stdin was not captured")
+        write_secrets(process.stdin, secrets)
+        process.stdin.close()
+    except BrokenPipeError:
+        process.kill()
+        # Raised as SystemExit so the caller does not read it as the proxy's.
+        raise SystemExit(
+            f"{ERROR_PREFIX} credential refresher exited at startup "
+            f"(see {session_dir / PROXY_LOG})"
+        )
+    except BaseException:
+        process.kill()
+        raise
+    return process
+
+
 def kill_proxy(proxy: ProxyState | None) -> None:
     if proxy is None:
         return
-    try:
-        os.kill(proxy.pid, signal.SIGKILL)
-    except OSError:
-        pass
+    for pid in (proxy.pid, proxy.refresher_pid):
+        if pid is None:
+            continue
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
 
 
 def create_proxy_state(
-    spec: SandboxBuildSpec, session_dir: Path, secrets: Mapping[str, str]
+    spec: SandboxBuildSpec, session_dir: Path, secrets: Mapping[str, str], spec_path: Path
 ) -> ProxyState | None:
     if spec.proxy is None:
         return None
 
     credentials = build_proxy_credentials(spec.injected_credentials, secrets)
+    refreshing = any(c.refresh is not None for c in spec.injected_credentials.values())
     process = _start_proxy(spec.proxy, session_dir)
+    refresher: subprocess.Popen[bytes] | None = None
     try:
         if process.stdin is None:
             raise SystemExit(f"{ERROR_PREFIX} sandbox proxy stdin was not captured")
         try:
             process.stdin.write(json.dumps(credentials))
+            process.stdin.flush()
+            if refreshing:
+                refresher = _start_credential_refresher(
+                    spec_path, session_dir, process.stdin, secrets
+                )
             process.stdin.close()
         except BrokenPipeError:
             pass
         port = _read_proxy_port(process, session_dir)
     except BaseException:
-        if process.poll() is None:
-            process.kill()
+        for child in (process, refresher):
+            if child is not None and child.poll() is None:
+                child.kill()
         raise
-    return ProxyState(port=port, pid=process.pid)
+    return ProxyState(
+        port=port,
+        pid=process.pid,
+        refresher_pid=None if refresher is None else refresher.pid,
+    )
 
 
 def create_nss_db(spec: SandboxBuildSpecLinux, session_dir: Path) -> Path | None:

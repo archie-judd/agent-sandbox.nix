@@ -210,14 +210,19 @@ let
           !(builtins.elem "aws-sigv4" headers)
           && builtins.length (pkgs.lib.unique headers) == builtins.length headers
         );
+      validRefreshSeconds =
+        entry:
+        !(entry ? refreshSeconds)
+        || (builtins.isInt entry.refreshSeconds && entry.refreshSeconds > 0);
       validEntry =
         entry:
         builtins.isAttrs entry
-        && builtins.attrNames entry == [
+        && builtins.attrNames (builtins.removeAttrs entry [ "refreshSeconds" ]) == [
           "hosts"
           "placeholder"
           "secret"
         ]
+        && validRefreshSeconds entry
         && builtins.isString entry.secret
         && entry.secret != ""
         && builtins.isString entry.placeholder
@@ -270,7 +275,7 @@ let
     else if invalidNames != [ ] then
       builtins.throw "${errorPrefix} injectedCredentials names must be env var names. Invalid: ${builtins.toJSON invalidNames}"
     else if invalidEntries != [ ] then
-      builtins.throw "${errorPrefix} injectedCredentials entries must be { secret = <string>; placeholder = <string>; hosts = { \"<host>\" = { scheme = \"bearer\"; } | { scheme = \"basic\"; username = <string>; } | { scheme = \"header\"; header = <string>; } | { scheme = \"aws-sigv4\"; } | [ <entry> ... ]; }; }. Invalid: ${builtins.toJSON invalidEntries}"
+      builtins.throw "${errorPrefix} injectedCredentials entries must be { secret = <string>; placeholder = <string>; hosts = { \"<host>\" = { scheme = \"bearer\"; } | { scheme = \"basic\"; username = <string>; } | { scheme = \"header\"; header = <string>; } | { scheme = \"aws-sigv4\"; } | [ <entry> ... ]; }; refreshSeconds = <positive int>, optional; }. Invalid: ${builtins.toJSON invalidEntries}"
     else if invalidHostLists != [ ] then
       builtins.throw "${errorPrefix} injectedCredentials hosts with several schemes must not include aws-sigv4 or set the same header twice. Invalid: ${builtins.toJSON invalidHostLists}"
     else if envClashes != [ ] then
