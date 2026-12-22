@@ -149,6 +149,7 @@ class SandboxBuildSpec:
     ro_files: tuple[str, ...]
     masked_dirs: tuple[str, ...]
     masked_files: tuple[str, ...]
+    symlink_scan_excludes: tuple[str, ...]
     # Unexpanded too, and defaulted to "$PWD" by mkSandbox.
     workspace_dir: str
     # Keys only. The values are shell expressions launch.sh resolves; they
@@ -199,6 +200,7 @@ class _CommonBuildSpec(TypedDict):
     ro_files: tuple[str, ...]
     masked_dirs: tuple[str, ...]
     masked_files: tuple[str, ...]
+    symlink_scan_excludes: tuple[str, ...]
     workspace_dir: str
     env_keys: tuple[str, ...]
     allowed_host_ports: tuple[int, ...] | None
@@ -246,6 +248,7 @@ def _common_build_spec(data: Mapping[str, Any]) -> _CommonBuildSpec:
         ro_files=tuple(data["ro_files"]),
         masked_dirs=tuple(data["masked_dirs"]),
         masked_files=tuple(data["masked_files"]),
+        symlink_scan_excludes=tuple(data["symlink_scan_excludes"]),
         workspace_dir=data["workspace_dir"],
         env_keys=tuple(data["env_keys"]),
         allowed_host_ports=allowed_host_ports,

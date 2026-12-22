@@ -118,6 +118,7 @@ def write_launch_request(
             _list_field("roFiles", spec.ro_files),
             _list_field("maskedDirs", spec.masked_dirs),
             _list_field("maskedFiles", spec.masked_files),
+            _list_field("symlinkScanExcludes", spec.symlink_scan_excludes),
             _field("injectedCredentials", "" if credentials else _NONE),
             *credentials,
             "",

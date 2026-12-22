@@ -181,14 +181,55 @@ def _expand_path(unexpanded: str, environ: dict[str, str]) -> Path:
 _NIX_STORE = Path("/nix/store")
 
 
+def _get_symlink_scan_excludes(
+    unexpanded: Sequence[str],
+) -> tuple[set[str], set[Path]]:
+    excluded_names: set[str] = set()
+    excluded_paths: set[Path] = set()
+    environ = dict(os.environ)
+    for entry in unexpanded:
+        if "/" not in entry and not entry.startswith(("$", "~")):
+            excluded_names.add(entry)
+            continue
+        expanded = _expand_path(entry, environ)
+        if not expanded.is_absolute():
+            raise SystemExit(
+                f"{ERROR_PREFIX} symlinkScanExcludes {entry}: "
+                f"expanded path '{expanded}' must be absolute"
+            )
+        resolved, unfollowed_symlink = resolve_path(expanded)
+        if unfollowed_symlink is not None:
+            raise SystemExit(
+                f"{ERROR_PREFIX} symlinkScanExcludes {entry}: {unfollowed_symlink}"
+            )
+        excluded_paths.add(resolved.physical_path)
+    return excluded_names, excluded_paths
+
+
+def _is_scan_excluded(
+    directory: Path, symlink_scan_excludes: tuple[set[str], set[Path]] | None
+) -> bool:
+    if symlink_scan_excludes is None:
+        return False
+    excluded_names, excluded_paths = symlink_scan_excludes
+    return directory.name in excluded_names or directory in excluded_paths
+
+
 def _get_inner_symlinks(
-    directory: Path, masked: Sequence[MaskedPath], max_depth: int | None
+    directory: Path,
+    masked: Sequence[MaskedPath],
+    max_depth: int | None,
+    symlink_scan_excludes: tuple[set[str], set[Path]] | None = None,
 ) -> tuple[ResolvedPath, ...]:
     stack = [(directory, 1)]
     seen = set()
     inner_symlinks: list[ResolvedPath] = []
     root_is_physical = os.path.realpath(directory) == str(directory)
     skipped = {str(mask.expanded_path) for mask in masked}
+    if _is_scan_excluded(directory, symlink_scan_excludes):
+        return ()
+    excluded_names, excluded_paths = symlink_scan_excludes or (set(), set())
+    excluded_path_strings = {str(path) for path in excluded_paths}
 
     while stack:
         current, depth = stack.pop()
@@ -221,6 +262,11 @@ def _get_inner_symlinks(
             elif entry.is_dir(follow_symlinks=False):
                 if max_depth is not None and depth >= max_depth:
                     continue
+                if (
+                    entry.name in excluded_names
+                    or entry.path in excluded_path_strings
+                ):
+                    continue
                 try:
                     info = entry.stat(follow_symlinks=False)
                 except OSError:
@@ -239,6 +285,7 @@ def _get_declared_paths(
     mode: Literal["rw", "ro"],
     kind: Literal["dir", "file"],
     masked: Sequence[MaskedPath],
+    symlink_scan_excludes: tuple[set[str], set[Path]] | None = None,
 ) -> list[DeclaredPath]:
     environ = dict(os.environ)
     paths: list[DeclaredPath] = []
@@ -271,11 +318,16 @@ def _get_declared_paths(
                 # store is still scanned: its targets elsewhere in the store
                 # need binding.
                 if expanded.is_absolute() and not _NIX_STORE.is_relative_to(expanded):
-                    print(
-                        f"{INFO_PREFIX} scanning {mode}Dir {expanded} for symlinks",
-                        file=sys.stderr,
-                    )
-                    inner_symlinks = _get_inner_symlinks(expanded, masked, None)
+                    if not _is_scan_excluded(expanded, symlink_scan_excludes):
+                        print(
+                            f"{INFO_PREFIX} scanning {mode}Dir {expanded} for symlinks",
+                            file=sys.stderr,
+                        )
+                        inner_symlinks = _get_inner_symlinks(
+                            expanded, masked, None, symlink_scan_excludes
+                        )
+                    else:
+                        inner_symlinks = ()
                 else:
                     inner_symlinks = ()
                 path = DeclaredDir(
@@ -545,10 +597,15 @@ def _common_host_state(
     masked_paths += _get_masked_paths(spec.masked_dirs, "dir", git)
     masked_paths += _get_masked_paths(spec.masked_files, "file", git)
 
+    symlink_scan_excludes = _get_symlink_scan_excludes(spec.symlink_scan_excludes)
     declared_paths: list[DeclaredPath] = []
-    declared_paths += _get_declared_paths(spec.rw_dirs, "rw", "dir", masked_paths)
+    declared_paths += _get_declared_paths(
+        spec.rw_dirs, "rw", "dir", masked_paths, symlink_scan_excludes
+    )
     declared_paths += _get_declared_paths(spec.rw_files, "rw", "file", masked_paths)
-    declared_paths += _get_declared_paths(spec.ro_dirs, "ro", "dir", masked_paths)
+    declared_paths += _get_declared_paths(
+        spec.ro_dirs, "ro", "dir", masked_paths, symlink_scan_excludes
+    )
     declared_paths += _get_declared_paths(spec.ro_files, "ro", "file", masked_paths)
 
     git_masked = False
@@ -602,7 +659,10 @@ def _common_host_state(
         wrapper_config_files=wrapper_config_files,
         workspace_inner_symlinks=(
             _get_inner_symlinks(
-                workspace_dir, masked_paths, WORKSPACE_INNER_SYMLINK_DEPTH
+                workspace_dir,
+                masked_paths,
+                WORKSPACE_INNER_SYMLINK_DEPTH,
+                symlink_scan_excludes,
             )
             if workspace_dir.is_absolute()
             else ()

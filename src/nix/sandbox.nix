@@ -97,6 +97,7 @@ let
       allowHeadlessBrowsers,
       javaProxyIntegration,
       workspaceDir,
+      symlinkScanExcludes,
       proxyRedirects,
       injectedCredentials,
     }:
@@ -107,15 +108,17 @@ let
             builtins.seq allowHeadlessBrowsers (
               builtins.seq javaProxyIntegration (
                 builtins.seq workspaceDir (
-                  builtins.seq proxyRedirects (
-                    builtins.seq injectedCredentials (
-                      pkgs.runCommand outName { meta.mainProgram = outName; } ''
-                        mkdir -p $out/bin
-                        install -m755 ${launchScript} $out/bin/${outName}
-                      ''
-                      // {
-                        buildSpec = buildSpec;
-                      }
+                  builtins.seq symlinkScanExcludes (
+                    builtins.seq proxyRedirects (
+                      builtins.seq injectedCredentials (
+                        pkgs.runCommand outName { meta.mainProgram = outName; } ''
+                          mkdir -p $out/bin
+                          install -m755 ${launchScript} $out/bin/${outName}
+                        ''
+                        // {
+                          buildSpec = buildSpec;
+                        }
+                      )
                     )
                   )
                 )
@@ -141,6 +144,7 @@ in
   roFiles ? [ ],
   maskedDirs ? [ ],
   maskedFiles ? [ ],
+  symlinkScanExcludes ? [ ],
   env ? { },
   workspaceDir ? "$PWD",
   allowedDomains ? null,
@@ -196,6 +200,8 @@ let
 
   validatedWorkspaceDir = validate.validateWorkspaceDir workspaceDir;
 
+  validatedSymlinkScanExcludes = validate.validateSymlinkScanExcludes symlinkScanExcludes;
+
   validatedProxyRedirects = validate.validateProxyRedirects _proxyRedirects;
 
   validatedInjectedCredentials = validate.validateInjectedCredentials {
@@ -221,6 +227,7 @@ let
     roFiles = roFiles;
     maskedDirs = maskedDirs;
     maskedFiles = maskedFiles;
+    symlinkScanExcludes = validatedSymlinkScanExcludes;
     env = env;
     workspaceDir = validatedWorkspaceDir;
     allowedHostPorts = validatedAllowedHostPorts;
@@ -265,6 +272,7 @@ mkWrapper {
   allowHeadlessBrowsers = validatedAllowHeadlessBrowsers;
   javaProxyIntegration = validatedJavaProxyIntegration;
   workspaceDir = validatedWorkspaceDir;
+  symlinkScanExcludes = validatedSymlinkScanExcludes;
   proxyRedirects = validatedProxyRedirects;
   injectedCredentials = validatedInjectedCredentials;
 }

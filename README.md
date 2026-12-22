@@ -173,6 +173,7 @@ opencode-sandboxed --server http://127.0.0.1:49376
 | `roFiles` | no | Individual files the agent can read but not write (for example `~/.config/git/config` for the git identity, see [Setting your git identity](#setting-your-git-identity) |
 | `maskedDirs` | no | Directories inside an exposed path that the agent cannot read or write (for example `"$PWD/secrets"`). See [Masked paths](#masked-paths). |
 | `maskedFiles` | no | Files inside an exposed path that the agent cannot read or write (for example `"$PWD/.env"`). See [Masked paths](#masked-paths). |
+| `symlinkScanExcludes` | no | Directories to skip during the Nix store symlink scan. Accepts directory names at any depth or exact absolute paths, such as `[ "node_modules" "$HOME/.cache/uv" ]`. Defaults to `[ ]`. |
 | `env` | no | Additional environment variables, as an attrset |
 | `injectedCredentials` | no | Tokens the proxy adds to requests, so the agent never sees them. Requires `allowedDomains`. See [Injected credentials](#injected-credentials-recommended). |
 | `allowedDomains` | no | Limits the domains the sandbox can reach. Leave it unset for open internet. Accepts a list of domains (all methods allowed), or an attrset that maps each domain to `"*"` or to a list of HTTP methods. A domain may carry an explicit port, such as `"ollama.lan:11434"`. `[ ]` blocks all internet access. See [Domain and internet access](#domain-and-internet-access). |
@@ -184,6 +185,8 @@ opencode-sandboxed --server http://127.0.0.1:49376
 | `javaProxyIntegration` | no | If `true`, Java and Maven trust the proxy and send their requests through it. Defaults to `false`. Requires `allowedDomains`, and OpenSSL 3.4 or newer in `pkgs` (nixpkgs 25.05 or newer). See [Domain and internet access](#domain-and-internet-access). |
 
 Symlinks into the Nix store keep working inside the sandbox: the launcher exposes their targets read-only. It looks for them at any depth in `rwDirs` and `roDirs`, but only at the top level of the workspace. It warns about symlinks that point anywhere else.
+
+The scan runs at every launch, so large trees such as `node_modules` slow every launch down. Set `symlinkScanExcludes = [ "node_modules" "$HOME/.cache/uv" ];` to skip them. Exclusions also apply to declared scan roots and the workspace root. Matching symlinks are still resolved. Absolute paths match after resolving symlinked parents. Relative paths containing `/` and glob patterns are not supported. Skipped trees remain accessible, but their symlinks may not work if their store targets are not already exposed.
 
 The library also exports `commonTools`, a list of standard CLI tools. See [`default.nix`](default.nix) for the full list.
 

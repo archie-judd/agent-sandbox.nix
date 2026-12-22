@@ -23,6 +23,7 @@ def make_spec_linux(
     allow_nix: bool = False,
     allowed_host_ports: tuple[int, ...] | None = (),
     published_ports: tuple[PublishedPort, ...] = (),
+    symlink_scan_excludes: tuple[str, ...] = (),
     openssl: Path | None = None,
 ) -> SandboxBuildSpecLinux:
     return SandboxBuildSpecLinux(
@@ -41,6 +42,7 @@ def make_spec_linux(
         ro_files=(),
         masked_dirs=(),
         masked_files=(),
+        symlink_scan_excludes=symlink_scan_excludes,
         workspace_dir="$PWD",
         env_keys=(),
         allowed_host_ports=allowed_host_ports,
@@ -77,6 +79,7 @@ def make_spec_darwin(
     allow_nix: bool = False,
     allow_unix_sockets: bool = False,
     env_keys: tuple[str, ...] = (),
+    symlink_scan_excludes: tuple[str, ...] = (),
     injected_credentials: Mapping[str, InjectedCredentialSpec] | None = None,
     openssl: Path | None = None,
 ) -> SandboxBuildSpecDarwin:
@@ -96,6 +99,7 @@ def make_spec_darwin(
         ro_files=(),
         masked_dirs=(),
         masked_files=(),
+        symlink_scan_excludes=symlink_scan_excludes,
         workspace_dir="$PWD",
         env_keys=env_keys,
         allowed_host_ports=(),
