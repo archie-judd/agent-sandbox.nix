@@ -29,6 +29,39 @@ let
       else
         workspaceDir;
 
+  validateSymlinkScanExcludes =
+    symlinkScanExcludes:
+    if !(builtins.isList symlinkScanExcludes) then
+      builtins.throw "${errorPrefix} symlinkScanExcludes must be a list of directory names or absolute paths"
+    else
+      let
+        validEntry =
+          entry:
+          builtins.isString entry
+          && entry != ""
+          && entry != "."
+          && entry != ".."
+          && !(builtins.any (pattern: pkgs.lib.hasInfix pattern entry) [
+            "*"
+            "?"
+            "["
+            "]"
+          ])
+          && (
+            !(pkgs.lib.hasInfix "/" entry)
+            || builtins.elem (builtins.substring 0 1 entry) [
+              "/"
+              "~"
+              "$"
+            ]
+          );
+        invalid = builtins.filter (entry: !(validEntry entry)) symlinkScanExcludes;
+      in
+      if invalid != [ ] then
+        builtins.throw "${errorPrefix} symlinkScanExcludes entries must be directory names or absolute paths (\"$VAR\" and \"~\" are expanded at launch); relative paths and glob patterns are not supported. Invalid: ${builtins.toJSON invalid}"
+      else
+        pkgs.lib.unique symlinkScanExcludes;
+
   # Deliberately no null form: "every port, reachable from the host" is
   # never the intended published surface, unlike allowedHostPorts' null.
   validatePublishedPorts =
@@ -341,6 +374,7 @@ in
   validateAllowHeadlessBrowsers = validateAllowHeadlessBrowsers;
   validateJavaProxyIntegration = validateJavaProxyIntegration;
   validateWorkspaceDir = validateWorkspaceDir;
+  validateSymlinkScanExcludes = validateSymlinkScanExcludes;
   validateProxyRedirects = validateProxyRedirects;
   validateInjectedCredentials = validateInjectedCredentials;
 }

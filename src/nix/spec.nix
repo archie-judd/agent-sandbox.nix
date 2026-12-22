@@ -18,6 +18,7 @@
   roFiles,
   maskedDirs,
   maskedFiles,
+  symlinkScanExcludes,
   env,
   workspaceDir,
   allowedHostPorts,
@@ -134,6 +135,7 @@ let
     ro_files = roFiles;
     masked_dirs = maskedDirs;
     masked_files = maskedFiles;
+    symlink_scan_excludes = symlinkScanExcludes;
     # Keys only. The values are runtime shell expressions, emitted as a
     # fragment launch.sh sources; they never reach Python.
     env_keys = builtins.attrNames env;

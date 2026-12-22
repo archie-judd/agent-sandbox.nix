@@ -29,6 +29,17 @@ def test_the_request_records_the_wrapper_and_the_version(tmp_path: Path) -> None
     assert "rwDirs:" in text
 
 
+def test_the_request_records_symlink_scan_excludes(tmp_path: Path) -> None:
+    log = tmp_path / "launch.log"
+    spec = make_spec_darwin(
+        symlink_scan_excludes=("node_modules", "$HOME/reference/vendor")
+    )
+
+    write_launch_request(log, tmp_path, Path("/spec.json"), spec, tmp_path, NOW)
+
+    assert "symlinkScanExcludes: node_modules, $HOME/reference/vendor" in log.read_text()
+
+
 def test_the_request_records_env_keys(tmp_path: Path) -> None:
     log = tmp_path / "launch.log"
     spec = make_spec_darwin(env_keys=("TEST_VAR",))
