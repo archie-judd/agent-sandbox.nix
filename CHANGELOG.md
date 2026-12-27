@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.4.0](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.3.0...v6.4.0) (2026-12-27)
+
+
+### Features
+
+* masked path glob pattern support ([#277](https://github.com/archie-judd/agent-sandbox.nix/issues/277)) ([7dfa063](https://github.com/archie-judd/agent-sandbox.nix/commit/7dfa063c72ec9f29e440127d2be50c2ded41fedd))
+
 ## [6.3.0](https://github.com/archie-judd/agent-sandbox.nix/compare/v6.2.1...v6.3.0) (2026-12-22)
 
 
