@@ -18,12 +18,16 @@ from harness.builders import (
 from launcher.lib.git_state import GitState
 from launcher.lib.host_state import (
     WORKSPACE_INNER_SYMLINK_DEPTH,
+    HostStateLinux,
     MaskedPath,
     _common_host_state,
     _get_declared_paths,
     _get_inner_symlinks,
+    _find_glob_candidates,
     _get_masked_paths,
+    _parse_mask_rules,
     get_unexposed_masks,
+    match_paths_for_glob_patterns,
 )
 from launcher.lib.launch_checks import get_launch_refusals
 from launcher.lib.launch_config.darwin import seatbelt
@@ -34,6 +38,7 @@ from launcher.lib.launch_config.linux.binds import get_declared_binds, get_mask_
 from launcher.lib.launch_config.linux.compute import (
     compute_launch_config as compute_linux,
 )
+from launcher.lib.launch_config.shared import get_tracked_mask_warnings
 
 HOME = Path("/home/someone")
 WORKSPACE = HOME / "project"
@@ -251,6 +256,321 @@ def test_get_masked_paths_records_an_unfollowed_symlink(
     assert mask.expanded_path == home / "loop" / ".env"
 
 
+def _match_globs(
+    roots: list[Path],
+    masked: list[str],
+    kind: Literal["dir", "file"],
+    matched_rules: set[int] | None = None,
+) -> list[Path]:
+    rules = _parse_mask_rules(masked)
+    candidates = _find_glob_candidates(roots, rules)
+    return list(match_paths_for_glob_patterns(candidates, rules, kind, matched_rules))
+
+
+def test_glob_masks_files_and_applies_exclusions_in_order(tmp_path: Path) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    for name in (".env", ".env.local", ".env.example"):
+        (root / name).touch()
+    (root / ".env.d").mkdir()
+    rules = [str(root / ".env*"), f"!{root / '.env.example'}"]
+    matched_rules: set[int] = set()
+
+    assert _match_globs(
+        [root], rules, "file", matched_rules
+    ) == [root / ".env", root / ".env.local"]
+    assert matched_rules == {0, 1}
+
+
+def test_glob_masks_directories_and_ignores_files(tmp_path: Path) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    (root / "secrets").mkdir()
+    (root / "secrets" / "key").touch()
+    (root / "visible").touch()
+
+    assert _match_globs([root], [str(root / "*")], "dir") == [
+        root / "secrets"
+    ]
+
+
+def test_a_later_inclusion_reincludes_an_excluded_path(tmp_path: Path) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    (root / ".env").touch()
+    (root / ".env.example").touch()
+    rules = [
+        str(root / ".env*"),
+        f"!{root / '.env.example'}",
+        str(root / ".env.example"),
+    ]
+
+    assert _match_globs([root], rules, "file") == [
+        root / ".env",
+        root / ".env.example",
+    ]
+
+
+def test_a_single_star_does_not_cross_a_directory_boundary(
+    tmp_path: Path,
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    (root / "nested").mkdir()
+    (root / ".env").touch()
+    (root / "nested" / ".env").touch()
+
+    assert _match_globs(
+        [root], [str(root / ".env*")], "file"
+    ) == [root / ".env"]
+
+
+def test_a_double_star_matches_zero_or_more_directories(tmp_path: Path) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    (root / "a" / "b").mkdir(parents=True)
+    (root / ".envrc").touch()
+    (root / "a" / ".envrc").touch()
+    (root / "a" / "b" / ".envrc").touch()
+
+    assert _match_globs(
+        [root], [str(root / "**" / ".envrc")], "file"
+    ) == [root / ".envrc", root / "a" / ".envrc", root / "a" / "b" / ".envrc"]
+
+
+def test_recursive_matching_does_not_follow_directory_symlinks(
+    tmp_path: Path,
+) -> None:
+    root = Path(os.path.realpath(tmp_path)) / "root"
+    outside = Path(os.path.realpath(tmp_path)) / "outside"
+    root.mkdir()
+    outside.mkdir()
+    (outside / ".envrc").touch()
+    (root / "link").symlink_to(outside, target_is_directory=True)
+
+    assert _match_globs(
+        [root], [str(root / "**" / ".envrc")], "file"
+    ) == []
+
+
+def test_a_glob_matches_a_symlink_by_the_type_it_points_to(tmp_path: Path) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    (root / "shared").mkdir()
+    (root / "shared" / "envrc").touch()
+    (root / ".env.d").symlink_to(root / "shared", target_is_directory=True)
+    (root / ".envrc").symlink_to(root / "shared" / "envrc")
+
+    assert _match_globs([root], [str(root / ".env*")], "file") == [root / ".envrc"]
+    assert _match_globs([root], [str(root / ".env*")], "dir") == [root / ".env.d"]
+
+@pytest.mark.parametrize("rule", [".env*", "!.env", "!$HOME/../x/.env"])
+def test_relative_globs_and_exclusions_are_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, rule: str
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    monkeypatch.setenv("PWD", str(root))
+    monkeypatch.setenv("HOME", "relative")
+
+    with pytest.raises(SystemExit):
+        _match_globs([root], [rule], "file")
+
+
+def test_an_exclusion_removes_a_literal_inclusion_through_a_symlink(
+    tmp_path: Path,
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    (root / "real").mkdir()
+    (root / "real" / ".env").touch()
+    (root / "link").symlink_to(root / "real", target_is_directory=True)
+    rules = [str(root / "link" / ".env"), f"!{root / 'real' / '.env'}"]
+
+    assert _match_globs([root], rules, "file") == []
+
+
+def test_escaped_metacharacters_are_literal(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    (root / "*").touch()
+    (root / "!important").touch()
+    monkeypatch.setenv("PWD", str(root))
+
+    assert set(
+        _match_globs(
+            [root], [str(root / r"\*"), str(root / r"\!important")], "file"
+        )
+    ) == {root / "*", root / "!important"}
+
+
+def test_environment_values_do_not_become_glob_syntax(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    (root / "*").touch()
+    monkeypatch.setenv("MASK_ROOT", str(root))
+    monkeypatch.setenv("MASK_NAME", "*")
+
+    assert _match_globs(
+        [root], ["$MASK_ROOT/$MASK_NAME"], "file"
+    ) == [root / "*"]
+
+
+@pytest.mark.parametrize("suffix", ["?", "[", "\\"])
+def test_invalid_glob_syntax_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, suffix: str
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    monkeypatch.setenv("PWD", str(root))
+
+    with pytest.raises(SystemExit):
+        _match_globs([root], [f"$PWD/.env{suffix}"], "file")
+
+
+def test_an_unmatched_glob_warns_once_across_roots(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    first = root / "first"
+    second = root / "second"
+    first.mkdir()
+    second.mkdir()
+
+    assert _get_masked_paths(
+        [str(root / "*" / ".env*")],
+        "file",
+        Path("/nonexistent/git"),
+        _find_glob_candidates([first, second], _parse_mask_rules([str(root / "*" / ".env*")])),
+    ) == []
+    assert capsys.readouterr().err.count("no paths matched") == 1
+
+
+def test_a_wrong_type_glob_match_is_ignored_without_a_warning(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    (root / ".env.d").mkdir()
+
+    assert _get_masked_paths(
+        [str(root / ".env*")],
+        "file",
+        Path("/nonexistent/git"),
+        _find_glob_candidates([root], _parse_mask_rules([str(root / ".env*")])),
+    ) == []
+    assert capsys.readouterr().err == ""
+
+
+def test_globs_are_discovered_in_every_declared_root(
+    tmp_path: Path,
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    first = root / "first"
+    second = root / "second"
+    first.mkdir()
+    second.mkdir()
+    (first / ".env").touch()
+    (second / ".env").touch()
+
+    masked = _get_masked_paths(
+        [str(root / "*" / ".env")],
+        "file",
+        Path("/nonexistent/git"),
+        _find_glob_candidates([first, second], _parse_mask_rules([str(root / "*" / ".env")])),
+    )
+
+    assert {mask.expanded_path for mask in masked} == {
+        first / ".env",
+        second / ".env",
+    }
+
+
+def test_glob_discovery_uses_declared_roots_in_host_state(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    home = root / "home"
+    workspace = home / "workspace"
+    exposed = home / "exposed"
+    workspace.mkdir(parents=True)
+    exposed.mkdir()
+    (exposed / ".env").touch()
+    (exposed / ".env.example").touch()
+    closure = root / "closure"
+    closure.write_text("")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PWD", str(workspace))
+    spec = replace(
+        make_spec_linux(),
+        workspace_dir=str(workspace),
+        ro_dirs=(str(exposed),),
+        masked_files=(
+            str(exposed / ".env*"),
+            f"!{exposed / '.env.example'}",
+        ),
+        closure_paths_file=closure,
+    )
+
+    state = _common_host_state(spec)
+
+    assert [mask.expanded_path for mask in state["masked"]] == [exposed / ".env"]
+    assert [mask.unexpanded_path for mask in state["masked"]] == [
+        str(exposed / ".env*")
+    ]
+
+
+def test_masks_nested_in_a_masked_directory_are_dropped(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = Path(os.path.realpath(tmp_path))
+    home = root / "home"
+    workspace = home / "workspace"
+    (workspace / "a" / "secrets" / "b" / "secrets").mkdir(parents=True)
+    (workspace / "a" / "secrets" / "key").touch()
+    closure = root / "closure"
+    closure.write_text("")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PWD", str(workspace))
+    spec = replace(
+        make_spec_linux(),
+        workspace_dir=str(workspace),
+        masked_dirs=(str(workspace / "**" / "secrets"),),
+        masked_files=(str(workspace / "a" / "secrets" / "key"),),
+        closure_paths_file=closure,
+    )
+
+    state = _common_host_state(spec)
+
+    assert [mask.expanded_path for mask in state["masked"]] == [
+        workspace / "a" / "secrets"
+    ]
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_glob_matches_inside_the_git_directory_are_skipped(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    git = Path(shutil.which("git") or "git")
+    root = Path(os.path.realpath(tmp_path))
+    home = root / "home"
+    workspace = home / "workspace"
+    workspace.mkdir(parents=True)
+    subprocess.run([str(git), "init", "-q", str(workspace)], check=True)
+    (workspace / ".git" / "logs").mkdir(exist_ok=True)
+    (workspace / "app" / "logs").mkdir(parents=True)
+    closure = root / "closure"
+    closure.write_text("")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PWD", str(workspace))
+    base = make_spec_linux()
+    spec = replace(
+        base,
+        workspace_dir=str(workspace),
+        masked_dirs=(str(workspace / "**" / "logs"),),
+        closure_paths_file=closure,
+        dependencies=replace(base.dependencies, git=git),
+    )
+
+    state = _common_host_state(spec)
+
+    assert [mask.expanded_path for mask in state["masked"]] == [
+        workspace / "app" / "logs"
+    ]
+
+
 @pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 def test_get_masked_paths_reports_tracked_files(tmp_path: Path) -> None:
     git = Path(shutil.which("git") or "git")
@@ -331,6 +651,64 @@ def test_a_tracked_mask_warns_on_darwin() -> None:
     config = compute_darwin(make_spec_darwin(), host, make_session_darwin())
 
     assert TRACKED_WARNING in config.warnings
+
+
+def _glob_tracked_host(names: tuple[str, ...]) -> HostStateLinux:
+    return make_host_linux(
+        masked=tuple(
+            replace(
+                _mask(WORKSPACE / name, is_tracked=True),
+                unexpanded_path="$PWD/*.nix",
+            )
+            for name in names
+        )
+    )
+
+
+def test_two_tracked_glob_matches_are_named_in_one_warning() -> None:
+    host = _glob_tracked_host(("flake.nix", "default.nix"))
+
+    assert get_tracked_mask_warnings(host) == [
+        (
+            f"[WARN][agent-sandbox.nix] {WORKSPACE / 'default.nix'} and "
+            f"{WORKSPACE / 'flake.nix'} are masked but tracked by git, so their "
+            'contents stay readable through git history. (declared as '
+            '"$PWD/*.nix")'
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("names", "rest"),
+    [
+        (("a.nix", "b.nix", "c.nix"), "1 other"),
+        (("a.nix", "b.nix", "c.nix", "d.nix"), "2 others"),
+    ],
+)
+def test_more_tracked_glob_matches_are_counted(
+    names: tuple[str, ...], rest: str
+) -> None:
+    host = _glob_tracked_host(names)
+
+    assert get_tracked_mask_warnings(host) == [
+        (
+            f"[WARN][agent-sandbox.nix] {WORKSPACE / 'a.nix'}, "
+            f"{WORKSPACE / 'b.nix'} and {rest} are masked but tracked by git, so "
+            "their contents stay readable through git history. (declared as "
+            '"$PWD/*.nix"). launch.log lists them all.'
+        )
+    ]
+
+
+def test_a_single_tracked_glob_match_names_its_rule() -> None:
+    mask = replace(
+        _mask(WORKSPACE / ".env", is_tracked=True), unexpanded_path="$PWD/.env*"
+    )
+    host = make_host_linux(masked=(mask,))
+
+    assert get_tracked_mask_warnings(host) == [
+        TRACKED_WARNING + ' (declared as "$PWD/.env*")'
+    ]
 
 
 def test_a_tracked_mask_does_not_warn_when_git_is_masked_on_linux() -> None:

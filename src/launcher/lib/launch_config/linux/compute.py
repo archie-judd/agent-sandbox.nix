@@ -19,7 +19,6 @@ from launcher.lib.constants import (
     SANDBOX_JAVA_TRUSTSTORE,
     SECCOMP_FD,
     SECCOMP_FILTER,
-    WARN_PREFIX,
 )
 from launcher.lib.git_state import (
     GitState,
@@ -43,6 +42,7 @@ from launcher.lib.launch_config.shared import (
     SandboxLaunchConfig,
     get_java_proxy_env,
     get_sessions_root_warnings,
+    get_tracked_mask_warnings,
     get_wrapper_config_warnings,
     is_already_bound,
 )
@@ -307,12 +307,7 @@ def compute_launch_config(
     git, warnings = get_usable_git_state(host)
     warnings += get_sessions_root_warnings(host, session.session_dir)
     warnings += get_wrapper_config_warnings(host)
-    warnings += [
-        f"{WARN_PREFIX} {mask.expanded_path} is masked but tracked by git, so "
-        f"its contents stay readable through git history."
-        for mask in host.masked
-        if mask.is_tracked and not host.git_masked
-    ]
+    warnings += get_tracked_mask_warnings(host)
     prefixes = get_bound_prefixes(spec, host, git)
     binds = get_declared_binds(host, prefixes)
     git_args, masked = get_git_binds(spec, host, git)

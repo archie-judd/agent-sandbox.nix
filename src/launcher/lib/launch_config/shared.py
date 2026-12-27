@@ -138,29 +138,74 @@ def get_wrapper_config_warnings(host: HostState) -> list[str]:
                 return True
         return False
 
+    def join(names: list[str]) -> str:
+        if len(names) == 1:
+            return names[0]
+        return f"{', '.join(names[:-1])} and {names[-1]}"
+
+    warnings: list[str] = []
     names = [
         path.name
         for path in host.wrapper_config_files
-        if not is_protected(path)
+        if path not in host.wrapper_config_symlinks and not is_protected(path)
     ]
-    if not names:
-        return []
     if len(names) == 1:
-        listed = names[0]
-        verb = "is"
-        pronoun = "it"
-    else:
-        if len(names) == 2:
-            listed = f"{names[0]} and {names[1]}"
+        warnings.append(
+            f"{WARN_PREFIX} {names[0]} is writable inside the sandbox. "
+            f"Add it to roFiles to prevent the agent editing it."
+        )
+    elif names:
+        warnings.append(
+            f"{WARN_PREFIX} {join(names)} are writable inside the sandbox. "
+            f"Add them to roFiles to prevent the agent editing them."
+        )
+    links = [path.name for path in host.wrapper_config_symlinks]
+    if len(links) == 1:
+        warnings.append(
+            f"{WARN_PREFIX} {links[0]} is a symlink, which masking cannot "
+            f"protect. The agent can replace it. Make it a regular file to "
+            f"prevent this."
+        )
+    elif links:
+        warnings.append(
+            f"{WARN_PREFIX} {join(links)} are symlinks, which masking cannot "
+            f"protect. The agent can replace them. Make them regular files to "
+            f"prevent this."
+        )
+    return warnings
+
+
+def get_tracked_mask_warnings(host: HostState) -> list[str]:
+    if host.git_masked:
+        return []
+    by_rule: dict[str, list[MaskedPath]] = {}
+    for mask in host.masked:
+        if mask.is_tracked:
+            by_rule.setdefault(mask.unexpanded_path, []).append(mask)
+    warnings: list[str] = []
+    for rule, masks in by_rule.items():
+        paths = sorted((mask.expanded_path for mask in masks), key=str)
+        suffix = ""
+        if len(paths) > 1 or rule != str(paths[0]):
+            suffix = f' (declared as "{rule}")'
+        if len(paths) == 1:
+            warnings.append(
+                f"{WARN_PREFIX} {paths[0]} is masked but tracked by git, so its "
+                f"contents stay readable through git history.{suffix}"
+            )
+            continue
+        if len(paths) == 2:
+            listed = f"{paths[0]} and {paths[1]}"
         else:
-            listed = f"{', '.join(names[:-1])} and {names[-1]}"
-        verb = "are"
-        pronoun = "them"
-    return [
-        f"{WARN_PREFIX} {listed} {verb} writable inside the sandbox. "
-        f"Add {pronoun} to roFiles or maskedFiles to prevent the agent "
-        f"editing {pronoun}."
-    ]
+            others = len(paths) - 2
+            noun = "other" if others == 1 else "others"
+            listed = f"{paths[0]}, {paths[1]} and {others} {noun}"
+            suffix += ". launch.log lists them all."
+        warnings.append(
+            f"{WARN_PREFIX} {listed} are masked but tracked by git, so their "
+            f"contents stay readable through git history.{suffix}"
+        )
+    return warnings
 
 
 def get_sessions_root_warnings(host: HostState, session_dir: Path) -> list[str]:

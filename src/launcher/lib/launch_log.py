@@ -11,7 +11,13 @@ from launcher.lib.build_spec import (
     SandboxBuildSpecDarwin,
     SandboxBuildSpecLinux,
 )
-from launcher.lib.host_state import DeclaredDir, DeclaredPath, HostState
+from launcher.lib.host_state import (
+    DeclaredDir,
+    DeclaredPath,
+    HostState,
+    MaskedPath,
+    get_unexposed_masks,
+)
 from launcher.lib.session_state import SessionState, SessionStateDarwin
 
 _TIMESTAMP = "%Y-%m-%dT%H:%M:%S"
@@ -47,6 +53,20 @@ def _get_declared_label(declared: DeclaredPath) -> str:
     if isinstance(declared, DeclaredDir):
         return f"{declared.mode}Dir"
     return f"{declared.mode}File"
+
+
+def _get_mask_outcome(
+    mask: MaskedPath, unexposed: Sequence[MaskedPath], git_masked: bool
+) -> str:
+    if mask in unexposed:
+        return "skipped: not exposed"
+    if mask.hops:
+        return "skipped: symlink to a target outside the sandbox"
+    if not mask.exists:
+        return "skipped: does not exist"
+    if mask.is_tracked and not git_masked:
+        return "applied, tracked by git"
+    return "applied"
 
 
 def _get_credential_host_label(host: str, entry: CredentialHostSpec) -> str:
@@ -190,6 +210,15 @@ def write_launch_outcome(
         lines.append(
             f"  {_get_declared_label(declared):<7}"
             f"{declared.unexpanded_path} -> {declared.expanded_path}"
+        )
+
+    unexposed = get_unexposed_masks(host)
+    lines.append(_field("masked paths", _NONE if not host.masked else ""))
+    for mask in host.masked:
+        label = "maskedDir" if mask.kind == "dir" else "maskedFile"
+        lines.append(
+            f"  {label:<11}{mask.unexpanded_path} -> {mask.expanded_path} "
+            f"({_get_mask_outcome(mask, unexposed, host.git_masked)})"
         )
 
     if warnings:

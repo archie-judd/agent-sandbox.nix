@@ -94,8 +94,7 @@ def _warning_for(names: tuple[str, ...]) -> str:
         pronoun = "them"
     return (
         f"[WARN][agent-sandbox.nix] {listed} {verb} writable inside the sandbox. "
-        f"Add {pronoun} to roFiles or maskedFiles to prevent the agent "
-        f"editing {pronoun}."
+        f"Add {pronoun} to roFiles to prevent the agent editing {pronoun}."
     )
 
 
@@ -219,6 +218,67 @@ def test_the_host_state_records_only_existing_config_files(
         workspace / "flake.lock",
         workspace / "default.nix",
     )
+
+
+def test_the_host_state_records_config_files_that_are_symlinks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    home = Path(os.path.realpath(tmp_path))
+    workspace = home / "project"
+    workspace.mkdir()
+    (workspace / "flake.nix").write_text("")
+    (home / "shell.nix").write_text("")
+    (workspace / "shell.nix").symlink_to(home / "shell.nix")
+    monkeypatch.setenv("HOME", str(home))
+    closure = home / "closure"
+    closure.write_text("")
+    spec = replace(
+        make_spec_linux(),
+        workspace_dir=str(workspace),
+        closure_paths_file=closure,
+    )
+
+    state = _common_host_state(spec)
+
+    assert state["wrapper_config_files"] == (
+        workspace / "flake.nix",
+        workspace / "shell.nix",
+    )
+    assert state["wrapper_config_symlinks"] == (workspace / "shell.nix",)
+
+
+def test_a_symlinked_config_file_warns_even_when_masked() -> None:
+    path = WORKSPACE / "shell.nix"
+    host = make_host_linux(
+        wrapper_config_files=(path,),
+        wrapper_config_symlinks=(path,),
+        masked=(_mask(path, "file", hops=(HOME / "shell.nix",)),),
+    )
+
+    assert get_wrapper_config_warnings(host) == [
+        (
+            "[WARN][agent-sandbox.nix] shell.nix is a symlink, which masking "
+            "cannot protect. The agent can replace it. Make it a regular file "
+            "to prevent this."
+        )
+    ]
+
+
+def test_symlinked_and_regular_config_files_warn_separately() -> None:
+    files = (WORKSPACE / "flake.lock", WORKSPACE / "shell.nix", WORKSPACE / "flake.nix")
+    host = make_host_linux(
+        wrapper_config_files=files,
+        wrapper_config_symlinks=files[1:],
+    )
+
+    assert get_wrapper_config_warnings(host) == [
+        _warning_for(("flake.lock",)),
+        (
+            "[WARN][agent-sandbox.nix] shell.nix and flake.nix are symlinks, "
+            "which masking cannot protect. The agent can replace them. Make "
+            "them regular files to prevent this."
+        ),
+    ]
 
 
 def test_linux_launch_config_includes_the_warning() -> None:
