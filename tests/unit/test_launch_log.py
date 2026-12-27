@@ -6,7 +6,7 @@ import pytest
 
 from harness.builders import make_host_darwin, make_session_darwin, make_spec_darwin
 from launcher.lib.build_spec import CredentialHostSpec, InjectedCredentialSpec
-from launcher.lib.host_state import _get_declared_paths
+from launcher.lib.host_state import MaskedPath, _get_declared_paths
 from launcher.lib.launch_config.shared import get_sessions_root_warnings
 from launcher.lib.launch_log import (
     write_launch_outcome,
@@ -101,6 +101,53 @@ def test_the_outcome_records_what_a_declared_path_expanded_to(
 
     assert f"rwDir  $HOME/.test-state-dir -> {home}/.test-state-dir" in log.read_text()
 
+
+
+def _logged_mask(
+    path: Path, *, exists: bool = True, hops: tuple[Path, ...] = (), is_tracked: bool = False
+) -> MaskedPath:
+    return MaskedPath(
+        unexpanded_path="$PWD/*.nix",
+        expanded_path=path,
+        kind="file",
+        exists=exists,
+        is_dir=False,
+        hops=hops,
+        unfollowed_symlink=None,
+        is_tracked=is_tracked,
+    )
+
+
+def test_the_outcome_records_each_mask_and_what_happened_to_it(
+    tmp_path: Path,
+) -> None:
+    workspace = Path("/home/someone/project")
+    outside = Path("/elsewhere/secret.nix")
+    host = make_host_darwin(
+        masked=(
+            _logged_mask(workspace / "default.nix"),
+            _logged_mask(workspace / "flake.nix", is_tracked=True),
+            _logged_mask(workspace / "gone.nix", exists=False),
+            _logged_mask(workspace / "shell.nix", hops=(outside,)),
+            _logged_mask(outside),
+        )
+    )
+    log = tmp_path / "launch.log"
+
+    write_launch_outcome(log, host, make_session_darwin(), [])
+
+    text = log.read_text()
+    for line in [
+        f"maskedFile $PWD/*.nix -> {workspace}/default.nix (applied)",
+        f"maskedFile $PWD/*.nix -> {workspace}/flake.nix (applied, tracked by git)",
+        f"maskedFile $PWD/*.nix -> {workspace}/gone.nix (skipped: does not exist)",
+        (
+            f"maskedFile $PWD/*.nix -> {workspace}/shell.nix "
+            "(skipped: symlink to a target outside the sandbox)"
+        ),
+        f"maskedFile $PWD/*.nix -> {outside} (skipped: not exposed)",
+    ]:
+        assert f"  {line}\n" in text
 
 def test_an_rw_dir_holding_the_sessions_root_warns(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path

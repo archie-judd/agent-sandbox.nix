@@ -67,10 +67,24 @@ class MaskedPath:
 
 
 @dataclass(frozen=True, kw_only=True)
+class MaskRule:
+    index: int
+    unexpanded_path: str
+    exclude: bool
+    glob: bool
+    literal: Path | None
+    regex: re.Pattern[str] | None
+    base: Path | None
+    recursive: bool
+    depth: int
+
+
+@dataclass(frozen=True, kw_only=True)
 class HostState:
     workspace_dir: Path
     workspace_dir_exists: bool
     wrapper_config_files: tuple[Path, ...]
+    wrapper_config_symlinks: tuple[Path, ...]
     workspace_inner_symlinks: tuple[ResolvedPath, ...]
     launch_dir: Path
     real_home: Path
@@ -284,7 +298,7 @@ def _get_declared_paths(
     declared: Sequence[str],
     mode: Literal["rw", "ro"],
     kind: Literal["dir", "file"],
-    masked: Sequence[MaskedPath],
+    masked: Sequence[MaskedPath] | None,
     symlink_scan_excludes: tuple[set[str], set[Path]] | None = None,
 ) -> list[DeclaredPath]:
     environ = dict(os.environ)
@@ -317,7 +331,11 @@ def _get_declared_paths(
                 # every store target is already bound. A directory inside the
                 # store is still scanned: its targets elsewhere in the store
                 # need binding.
-                if expanded.is_absolute() and not _NIX_STORE.is_relative_to(expanded):
+                if (
+                    masked is not None
+                    and expanded.is_absolute()
+                    and not _NIX_STORE.is_relative_to(expanded)
+                ):
                     if not _is_scan_excluded(expanded, symlink_scan_excludes):
                         print(
                             f"{INFO_PREFIX} scanning {mode}Dir {expanded} for symlinks",
@@ -356,13 +374,352 @@ def _get_declared_paths(
     return paths
 
 
-def _get_masked_paths(
-    masked: Sequence[str], kind: Literal["dir", "file"], git: Path
-) -> list[MaskedPath]:
+def _parse_mask_rules(masked: Sequence[str]) -> list[MaskRule]:
     environ = dict(os.environ)
+    variable_pattern = re.compile(r"\$(\{[^}]*\}|[A-Za-z_][A-Za-z0-9_]*)")
+    parsed_rules: list[MaskRule] = []
+
+    for index, unexpanded in enumerate(masked):
+        exclude = unexpanded.startswith("!")
+        body = unexpanded[1:] if exclude else unexpanded
+        if exclude and not body:
+            raise SystemExit(f"{ERROR_PREFIX} {unexpanded}: empty mask pattern")
+
+        protected_parts: list[str] = []
+        position = 0
+        while position < len(body):
+            char = body[position]
+            if char == "\\":
+                if position + 1 == len(body):
+                    raise SystemExit(
+                        f"{ERROR_PREFIX} {unexpanded}: trailing backslash in mask pattern"
+                    )
+                protected_parts.append(body[position : position + 2])
+                position += 2
+                continue
+            if char == "~" and position == 0:
+                if len(body) != 1 and body[1] != "/":
+                    raise SystemExit(
+                        f"{ERROR_PREFIX} {unexpanded}: ~user expansion is not supported; "
+                        "write the path out or use $HOME"
+                    )
+                home = environ.get("HOME")
+                if not home:
+                    raise SystemExit(f"{ERROR_PREFIX} {unexpanded}: HOME is not set")
+                protected_parts.append(
+                    "".join(
+                        f"\\{value_char}" if value_char in "\\*?[" else value_char
+                        for value_char in home
+                    )
+                )
+                position += 1
+                continue
+            if char == "$":
+                variable = variable_pattern.match(body, position)
+                if variable is not None:
+                    try:
+                        value = _expand_env_var(variable.group(1), environ)
+                    except ValueError as error:
+                        raise SystemExit(
+                            f"{ERROR_PREFIX} {unexpanded}: {error}"
+                        ) from error
+                    protected_parts.append(
+                        "".join(
+                            f"\\{value_char}"
+                            if value_char in "\\*?["
+                            else value_char
+                            for value_char in value
+                        )
+                    )
+                    position = variable.end()
+                    continue
+            protected_parts.append(char)
+            position += 1
+
+        protected = "".join(protected_parts)
+        first_star: int | None = None
+        position = 0
+        while position < len(protected):
+            char = protected[position]
+            if char == "\\":
+                if position + 1 == len(protected):
+                    raise SystemExit(
+                        f"{ERROR_PREFIX} {unexpanded}: trailing backslash in mask pattern"
+                    )
+                position += 2
+                continue
+            if char in "?[":
+                raise SystemExit(
+                    f"{ERROR_PREFIX} {unexpanded}: unsupported glob character {char!r}; "
+                    "only * and ** are supported"
+                )
+            if char == "*" and first_star is None:
+                first_star = position
+            position += 1
+
+        unescaped = re.sub(r"\\(.)", r"\1", protected, flags=re.DOTALL)
+        if (exclude or first_star is not None) and not unescaped.startswith("/"):
+            raise SystemExit(
+                f"{ERROR_PREFIX} {unexpanded}: is not an absolute path; write it "
+                "out in full or use $PWD or $HOME"
+            )
+
+        if first_star is None:
+            literal = Path(unescaped)
+            if literal.is_absolute():
+                resolved, unfollowed_symlink = resolve_path(literal)
+                if unfollowed_symlink is None:
+                    literal = resolved.physical_path
+            parsed_rules.append(
+                MaskRule(
+                    index=index,
+                    unexpanded_path=unexpanded,
+                    exclude=exclude,
+                    glob=False,
+                    literal=literal,
+                    regex=None,
+                    base=None,
+                    recursive=False,
+                    depth=0,
+                )
+            )
+            continue
+
+        base_end = protected.rfind("/", 0, first_star) + 1
+        remaining = protected[base_end:]
+        base_text = re.sub(
+            r"\\(.)", r"\1", protected[:base_end], flags=re.DOTALL
+        )
+        logical_base = Path(base_text)
+        physical_base = Path(os.path.realpath(logical_base))
+        normalized_base = str(physical_base)
+        if not normalized_base.endswith("/"):
+            normalized_base += "/"
+        normalized_base = "".join(
+            f"\\{char}" if char in "\\*?["
+            else char
+            for char in normalized_base
+        )
+        normalized = normalized_base + remaining
+
+        regex_parts = ["^"]
+        position = 0
+        while position < len(normalized):
+            char = normalized[position]
+            if char == "\\":
+                if position + 1 == len(normalized):
+                    raise SystemExit(
+                        f"{ERROR_PREFIX} {unexpanded}: trailing backslash in mask pattern"
+                    )
+                regex_parts.append(re.escape(normalized[position + 1]))
+                position += 2
+                continue
+            if char == "*":
+                component_start = position == 0 or normalized[position - 1] == "/"
+                double_star = normalized.startswith("**", position)
+                component_end = position + 2 == len(normalized) or (
+                    double_star and normalized[position + 2] == "/"
+                )
+                if component_start and double_star and component_end:
+                    if position + 2 == len(normalized):
+                        regex_parts.append(".*")
+                        position += 2
+                    else:
+                        regex_parts.append("(?:[^/]+/)*")
+                        position += 3
+                    continue
+                while position < len(normalized) and normalized[position] == "*":
+                    position += 1
+                regex_parts.append("[^/]*")
+                continue
+            if char in "?[":
+                raise SystemExit(
+                    f"{ERROR_PREFIX} {unexpanded}: unsupported glob character {char!r}; "
+                    "only * and ** are supported"
+                )
+            regex_parts.append(re.escape(char))
+            position += 1
+        regex_parts.append(r"\Z")
+
+        parsed_rules.append(
+            MaskRule(
+                index=index,
+                unexpanded_path=unexpanded,
+                exclude=exclude,
+                glob=True,
+                literal=None,
+                regex=re.compile("".join(regex_parts)),
+                base=physical_base,
+                recursive=any(
+                    component == "**" for component in remaining.split("/")
+                ),
+                depth=remaining.count("/") + 1,
+            )
+        )
+
+    return parsed_rules
+
+
+def _find_glob_candidates(
+    roots: Sequence[Path], rules: Sequence[MaskRule]
+) -> set[Path]:
+    candidates: set[Path] = set()
+    targets: dict[Path, int | None] = {}
+    for root in dict.fromkeys(roots):
+        if not root.is_absolute():
+            continue
+        if os.path.isdir(root):
+            normalized_root = Path(os.path.realpath(root))
+        else:
+            normalized_root = Path(os.path.normpath(root))
+        candidates.add(normalized_root)
+        for rule in rules:
+            if rule.base is None:
+                continue
+            base = rule.base
+            if base in normalized_root.parents:
+                walk_base = normalized_root
+                consumed = len(normalized_root.relative_to(base).parts)
+            elif base == normalized_root or normalized_root in base.parents:
+                walk_base = base
+                consumed = 0
+            else:
+                continue
+            max_depth: int | None = None
+            if not rule.recursive:
+                max_depth = max(0, rule.depth - consumed)
+            if walk_base in targets:
+                known = targets[walk_base]
+                if known is None or max_depth is None:
+                    targets[walk_base] = None
+                else:
+                    targets[walk_base] = max(known, max_depth)
+            else:
+                targets[walk_base] = max_depth
+
+    def is_covered(walk_base: Path, max_depth: int | None) -> bool:
+        for other, other_depth in targets.items():
+            if other not in walk_base.parents:
+                continue
+            if other_depth is None:
+                return True
+            if max_depth is not None:
+                offset = len(walk_base.relative_to(other).parts)
+                if offset + max_depth <= other_depth:
+                    return True
+        return False
+
+    for walk_base, max_depth in targets.items():
+        if is_covered(walk_base, max_depth):
+            continue
+        stack = [(walk_base, 0)]
+        seen: set[tuple[int, int]] = set()
+        while stack:
+            current, depth = stack.pop()
+            candidates.add(current)
+            if max_depth is not None and depth >= max_depth:
+                continue
+            try:
+                info = os.stat(current, follow_symlinks=False)
+            except OSError:
+                continue
+            key = (info.st_dev, info.st_ino)
+            if key in seen:
+                continue
+            seen.add(key)
+            try:
+                entries = sorted(os.scandir(current), key=lambda entry: entry.name)
+            except OSError:
+                continue
+            for entry in entries:
+                candidate = Path(entry.path)
+                candidates.add(candidate)
+                try:
+                    if not entry.is_dir(follow_symlinks=False):
+                        continue
+                    info = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                key = (info.st_dev, info.st_ino)
+                if key not in seen:
+                    stack.append((candidate, depth + 1))
+    return candidates
+
+
+def match_paths_for_glob_patterns(
+    candidates: set[Path],
+    rules: Sequence[MaskRule],
+    kind: Literal["dir", "file"],
+    matched_rules: set[int] | None = None,
+) -> dict[Path, str]:
+    literals = {rule.literal for rule in rules if rule.literal is not None}
+    decisions: dict[Path, MaskRule] = {}
+    for candidate in candidates | literals:
+        candidate_text = str(candidate)
+        candidate_exists = not candidate.is_absolute() or os.path.lexists(candidate)
+        candidate_is_dir: bool | None = None
+        if candidate.is_absolute() and candidate_exists:
+            candidate_is_dir = os.path.isdir(candidate)
+        for rule in rules:
+            if rule.regex is not None:
+                matched = (
+                    candidate.is_absolute()
+                    and candidate_exists
+                    and rule.regex.match(candidate_text) is not None
+                )
+            else:
+                matched = candidate == rule.literal
+            if not matched:
+                continue
+            if matched_rules is not None:
+                matched_rules.add(rule.index)
+            if (
+                rule.glob
+                and candidate_is_dir is not None
+                and candidate_is_dir != (kind == "dir")
+            ):
+                continue
+            decisions[candidate] = rule
+
+    return {
+        path: decisions[path].unexpanded_path
+        for path in sorted(decisions, key=str)
+        if not decisions[path].exclude
+    }
+
+
+def _get_masked_paths(
+    masked: Sequence[str],
+    kind: Literal["dir", "file"],
+    git: Path,
+    candidates: set[Path] | None = None,
+) -> list[MaskedPath]:
+    expanded_entries: list[tuple[str, Path]] = []
+    if candidates is None:
+        environ = dict(os.environ)
+        expanded_entries = [
+            (unexpanded, _expand_path(unexpanded, environ)) for unexpanded in masked
+        ]
+    else:
+        rules = _parse_mask_rules(masked)
+        matched_rules: set[int] = set()
+        matched_paths = match_paths_for_glob_patterns(
+            candidates, rules, kind, matched_rules
+        )
+        for rule in rules:
+            if rule.glob and not rule.exclude and rule.index not in matched_rules:
+                label = "maskedDir" if kind == "dir" else "maskedFile"
+                print(
+                    f"{WARN_PREFIX} {rule.unexpanded_path}: declared as {label} "
+                    "but no paths matched, so the mask is skipped",
+                    file=sys.stderr,
+                )
+        expanded_entries = [
+            (unexpanded, path) for path, unexpanded in matched_paths.items()
+        ]
+
     paths: list[MaskedPath] = []
-    for unexpanded in masked:
-        expanded = _expand_path(unexpanded, environ)
+    for unexpanded, expanded in expanded_entries:
         hops: tuple[Path, ...] = ()
         unfollowed_symlink: str | None = None
         if expanded.is_absolute():
@@ -372,18 +729,6 @@ def _get_masked_paths(
                 hops = resolved.hops
         exists = expanded.is_absolute() and os.path.lexists(expanded)
         is_dir = exists and not hops and os.path.isdir(expanded)
-        is_tracked = False
-        if exists:
-            try:
-                result = subprocess.run(
-                    [str(git), "ls-files", "-z", "--", expanded.name],
-                    cwd=expanded.parent,
-                    capture_output=True,
-                    check=False,
-                )
-                is_tracked = result.returncode == 0 and result.stdout != b""
-            except OSError:
-                pass
         paths.append(
             MaskedPath(
                 unexpanded_path=unexpanded,
@@ -393,10 +738,44 @@ def _get_masked_paths(
                 is_dir=is_dir,
                 hops=hops,
                 unfollowed_symlink=unfollowed_symlink,
-                is_tracked=is_tracked,
+                is_tracked=False,
             )
         )
-    return paths
+
+    names_by_parent: dict[Path, list[str]] = {}
+    for mask in paths:
+        if mask.exists:
+            names = names_by_parent.setdefault(mask.expanded_path.parent, [])
+            names.append(mask.expanded_path.name)
+    tracked: set[Path] = set()
+    for parent, names in names_by_parent.items():
+        for start in range(0, len(names), 500):
+            try:
+                result = subprocess.run(
+                    [
+                        str(git),
+                        "--literal-pathspecs",
+                        "ls-files",
+                        "-z",
+                        "--",
+                        *names[start : start + 500],
+                    ],
+                    cwd=parent,
+                    capture_output=True,
+                    check=False,
+                )
+            except OSError:
+                continue
+            if result.returncode != 0:
+                continue
+            for listed in result.stdout.split(b"\0"):
+                if listed:
+                    name = os.fsdecode(listed).split("/", 1)[0]
+                    tracked.add(parent / name)
+    return [
+        replace(mask, is_tracked=True) if mask.expanded_path in tracked else mask
+        for mask in paths
+    ]
 
 
 def _has_controlling_terminal() -> bool:
@@ -554,6 +933,7 @@ class _CommonHostState(TypedDict):
     workspace_dir: Path
     workspace_dir_exists: bool
     wrapper_config_files: tuple[Path, ...]
+    wrapper_config_symlinks: tuple[Path, ...]
     workspace_inner_symlinks: tuple[ResolvedPath, ...]
     launch_dir: Path
     real_home: Path
@@ -592,21 +972,96 @@ def _common_host_state(
     if not home:
         raise SystemExit(f"{ERROR_PREFIX} HOME is not set")
 
+    real_home = Path(os.path.realpath(home))
     git = spec.dependencies.git
+    initial_git: GitState | None = None
+    use_glob_discovery = any(
+        unexpanded.startswith("!")
+        or any(char in unexpanded for char in "*?[\\")
+        for unexpanded in (*spec.masked_dirs, *spec.masked_files)
+    )
     masked_paths: list[MaskedPath] = []
-    masked_paths += _get_masked_paths(spec.masked_dirs, "dir", git)
-    masked_paths += _get_masked_paths(spec.masked_files, "file", git)
-
-    symlink_scan_excludes = _get_symlink_scan_excludes(spec.symlink_scan_excludes)
     declared_paths: list[DeclaredPath] = []
-    declared_paths += _get_declared_paths(
-        spec.rw_dirs, "rw", "dir", masked_paths, symlink_scan_excludes
-    )
-    declared_paths += _get_declared_paths(spec.rw_files, "rw", "file", masked_paths)
-    declared_paths += _get_declared_paths(
-        spec.ro_dirs, "ro", "dir", masked_paths, symlink_scan_excludes
-    )
-    declared_paths += _get_declared_paths(spec.ro_files, "ro", "file", masked_paths)
+
+    if use_glob_discovery:
+        symlink_scan_excludes = _get_symlink_scan_excludes(
+            spec.symlink_scan_excludes
+        )
+        if workspace_dir.is_absolute():
+            initial_git = read_git_state(git, workspace_dir)
+        declared_paths += _get_declared_paths(
+            spec.rw_dirs, "rw", "dir", None, symlink_scan_excludes
+        )
+        declared_paths += _get_declared_paths(
+            spec.rw_files, "rw", "file", None, symlink_scan_excludes
+        )
+        declared_paths += _get_declared_paths(
+            spec.ro_dirs, "ro", "dir", None, symlink_scan_excludes
+        )
+        declared_paths += _get_declared_paths(
+            spec.ro_files, "ro", "file", None, symlink_scan_excludes
+        )
+
+        roots = [workspace_dir]
+        roots += [declared.expanded_path for declared in declared_paths]
+        if initial_git is not None:
+            git_root_unusable = (
+                initial_git.repo_root == real_home and workspace_dir != real_home
+            ) or initial_git.repo_root in real_home.parents
+            if not git_root_unusable:
+                roots.append(initial_git.work_tree_root)
+
+        candidates = _find_glob_candidates(
+            roots,
+            _parse_mask_rules(spec.masked_dirs)
+            + _parse_mask_rules(spec.masked_files),
+        )
+        if initial_git is not None:
+            common_dir = initial_git.common_dir
+            candidates = {
+                candidate
+                for candidate in candidates
+                if candidate == common_dir
+                or not candidate.is_relative_to(common_dir)
+            }
+        masked_paths += _get_masked_paths(
+            spec.masked_dirs, "dir", git, candidates
+        )
+        masked_paths += _get_masked_paths(
+            spec.masked_files, "file", git, candidates
+        )
+
+        scanned_dirs = iter(
+            _get_declared_paths(
+                spec.rw_dirs, "rw", "dir", masked_paths, symlink_scan_excludes
+            )
+            + _get_declared_paths(
+                spec.ro_dirs, "ro", "dir", masked_paths, symlink_scan_excludes
+            )
+        )
+        declared_paths = [
+            next(scanned_dirs) if isinstance(declared, DeclaredDir) else declared
+            for declared in declared_paths
+        ]
+    else:
+        masked_paths += _get_masked_paths(spec.masked_dirs, "dir", git)
+        masked_paths += _get_masked_paths(spec.masked_files, "file", git)
+
+        symlink_scan_excludes = _get_symlink_scan_excludes(
+            spec.symlink_scan_excludes
+        )
+        declared_paths += _get_declared_paths(
+            spec.rw_dirs, "rw", "dir", masked_paths, symlink_scan_excludes
+        )
+        declared_paths += _get_declared_paths(
+            spec.rw_files, "rw", "file", masked_paths
+        )
+        declared_paths += _get_declared_paths(
+            spec.ro_dirs, "ro", "dir", masked_paths, symlink_scan_excludes
+        )
+        declared_paths += _get_declared_paths(
+            spec.ro_files, "ro", "file", masked_paths
+        )
 
     git_masked = False
     if workspace_dir.is_absolute():
@@ -628,6 +1083,21 @@ def _common_host_state(
                 elif any(work_tree_git.is_relative_to(root) for root in exposed):
                     kept.append(replace(mask, kind="dir" if mask.is_dir else "file"))
             masked_paths = kept
+
+    hidden_dirs = [
+        mask.expanded_path
+        for mask in masked_paths
+        if mask.kind == "dir" and mask.exists and mask.is_dir and not mask.hops
+    ]
+    masked_paths = [
+        mask
+        for mask in masked_paths
+        if not (mask.exists and not mask.hops and mask.unfollowed_symlink is None)
+        or not any(
+            mask.expanded_path != hidden and mask.expanded_path.is_relative_to(hidden)
+            for hidden in hidden_dirs
+        )
+    ]
 
     # A socket rather than mere existence: a single-user install has no daemon
     # to reach, and a leftover regular file at the path is not one either.
@@ -652,11 +1122,15 @@ def _common_host_state(
             for name in ("flake.nix", "flake.lock", "shell.nix", "default.nix")
             if _path_is_file(workspace_dir / name)
         )
+    wrapper_config_symlinks = tuple(
+        path for path in wrapper_config_files if os.path.islink(path)
+    )
 
     return _CommonHostState(
         workspace_dir=workspace_dir,
         workspace_dir_exists=_path_exists(workspace_dir),
         wrapper_config_files=wrapper_config_files,
+        wrapper_config_symlinks=wrapper_config_symlinks,
         workspace_inner_symlinks=(
             _get_inner_symlinks(
                 workspace_dir,
@@ -671,14 +1145,22 @@ def _common_host_state(
         # Resolved in full, unlike declared paths: the home is only compared,
         # never bound, and it has to match what os.getcwd() reports even
         # when $HOME is itself a symlink.
-        real_home=Path(os.path.realpath(home)),
+        real_home=real_home,
         uid=os.getuid(),
         gid=os.getgid(),
         term=os.environ.get("TERM"),
         has_controlling_terminal=_has_controlling_terminal(),
         declared=tuple(declared_paths),
         masked=tuple(masked_paths),
-        git=None if git_masked else read_git_state(git, workspace_dir),
+        git=(
+            None
+            if git_masked
+            else (
+                initial_git
+                if use_glob_discovery
+                else read_git_state(git, workspace_dir)
+            )
+        ),
         git_masked=git_masked,
         closure_paths=_read_closure_paths(spec.closure_paths_file),
         nix_daemon_socket=nix_daemon_socket,

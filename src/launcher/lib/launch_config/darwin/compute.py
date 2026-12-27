@@ -16,7 +16,6 @@ from launcher.lib.constants import (
     PASSWD,
     PROXY_LISTEN_HOST,
     SEATBELT_PROFILE,
-    WARN_PREFIX,
 )
 from launcher.lib.git_state import (
     GitState,
@@ -34,6 +33,7 @@ from launcher.lib.launch_config.shared import (
     get_java_proxy_env,
     get_sessions_root_warnings,
     get_store_symlink_targets,
+    get_tracked_mask_warnings,
     get_wrapper_config_warnings,
 )
 from launcher.lib.session_state import SessionStateDarwin
@@ -434,12 +434,7 @@ def compute_launch_config(
         host.declared, host.workspace_inner_symlinks, exposed, host.masked
     )
     warnings += target_warnings
-    warnings += [
-        f"{WARN_PREFIX} {mask.expanded_path} is masked but tracked by git, so "
-        f"its contents stay readable through git history."
-        for mask in host.masked
-        if mask.is_tracked and not host.git_masked
-    ]
+    warnings += get_tracked_mask_warnings(host)
 
     argv_before_env = [str(SYSTEM_ENV), "-i"] + _get_computed_env(spec, host, session, git)
     argv_after_env = [

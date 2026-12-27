@@ -561,6 +561,27 @@ maskedFiles = [ "$PWD/.env" ];
 maskedDirs = [ "$PWD/secrets" ];
 ```
 
+The lists also accept glob patterns and exclusions:
+
+```nix
+maskedFiles = [
+  "$PWD/.env*"
+  "!$PWD/.env.example"
+];
+```
+
+Rules apply in list order, so the last matching rule wins. A leading `!` removes matching paths from the current to-be-masked set. `maskedFiles` and `maskedDirs` have independent rule ordering.
+
+`*` matches within one path component. A `**` path component matches zero or more directories. Globs and `!` rules must be absolute paths, so write them with `$PWD` or `$HOME`. Globs are searched in the workspace and other exposed paths. Hidden and ignored files are included, but directory symlinks are not followed.
+
+`?` and `[` are unsupported and refuse launch. Use a backslash to escape metacharacters. Nix strings have their own backslash escaping, so this matches a file literally named `*`:
+
+```nix
+maskedFiles = [ "$PWD/\\*" ];
+```
+
+Mask rules are matched against existing paths at launch, and the resulting mask set lasts for the whole session. Paths created later that match are not masked
+
 On Linux masked files and directories appear empty and read-only. On macOS every access fails with `Operation not permitted`.
 
 - A mask does not hide a file git tracks: the agent can read it from git history. The launcher warns about this, unless [git itself is masked](#disabling-git).
